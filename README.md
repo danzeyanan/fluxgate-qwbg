@@ -138,6 +138,9 @@ go test -run='^$' -bench=. -benchmem ./internal/wasm ./internal/netx ./internal/
 
 ### 方式一：一键脚本启动（最简单）
 
+- **Windows 用户**：直接双击仓库里的 **`start.bat`**（自动识别/编译 `fluxgate.exe`、探测本机桌面端签名组件，并自动弹出默认浏览器免密进入控制台）。
+- **Linux / macOS 用户**：
+
 ```bash
 ./start.sh --open        # 自动编译、探测/提取 WASM 并在浏览器打开免密引导页
 ./start.sh --bg          # 后台常驻运行（日志写入 data/fluxgate.log，./start.sh --stop 可停止）

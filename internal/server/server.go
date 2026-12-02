@@ -161,6 +161,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /admin/api/account/import", s.guardLocalAdmin(s.requireAdmin(s.handleAccountImport)))
 	s.mux.HandleFunc("POST /admin/api/account/delete", s.guardLocalAdmin(s.requireAdmin(s.handleAccountDelete)))
 	s.mux.HandleFunc("POST /admin/api/keys", s.guardLocalAdmin(s.requireAdmin(s.handleKeysUpsert)))
+	s.mux.HandleFunc("POST /admin/api/keys/reveal", s.guardLocalAdmin(s.requireAdmin(s.handleKeysReveal)))
 	s.mux.HandleFunc("POST /admin/api/keys/delete", s.guardLocalAdmin(s.requireAdmin(s.handleKeysDelete)))
 	s.mux.HandleFunc("POST /admin/api/routing", s.guardLocalAdmin(s.requireAdmin(s.handleRoutingUpdate)))
 	s.mux.HandleFunc("POST /admin/api/test", s.guardLocalAdmin(s.requireAdmin(s.handleProbeTest)))

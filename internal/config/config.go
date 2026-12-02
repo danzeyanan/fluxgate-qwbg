@@ -213,14 +213,20 @@ func defaultClientWasmPaths() []string {
 			"/Applications/QwenWorkCN.app/Contents/Resources/qoder-auth-wasm/" + WasmFileName,
 		}
 	case "windows":
-		localApp := os.Getenv("LOCALAPPDATA")
-		if localApp == "" {
-			return nil
+		var roots []string
+		for _, envKey := range []string{"LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"} {
+			if base := os.Getenv(envKey); base != "" {
+				for _, folder := range []string{
+					filepath.Join("Programs", "QwenWorkCN"),
+					"QwenWorkCN",
+					filepath.Join("Programs", "QwenWork"),
+					"QwenWork",
+				} {
+					roots = append(roots, filepath.Join(base, folder, "resources", "qoder-auth-wasm", WasmFileName))
+				}
+			}
 		}
-		return []string{
-			filepath.Join(localApp, "Programs", "QwenWorkCN", "resources", "qoder-auth-wasm", WasmFileName),
-			filepath.Join(localApp, "Programs", "QwenWork", "resources", "qoder-auth-wasm", WasmFileName),
-		}
+		return roots
 	default:
 		home, _ := os.UserHomeDir()
 		paths := []string{

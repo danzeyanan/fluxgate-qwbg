@@ -33,7 +33,8 @@ jobs:
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/fluxgate
           done
           cp start.sh dist/start.sh
-          (cd dist && sha256sum fluxgate-* start.sh > SHA256SUMS.txt)
+          cp start.bat dist/start.bat
+          (cd dist && sha256sum fluxgate-* start.sh start.bat > SHA256SUMS.txt)
 
       - name: Publish GitHub Release
         env:

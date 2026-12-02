@@ -5,6 +5,7 @@
   let autoRefreshTimer = null;
   let activeGuideTab = 'claude';
   let latestRawKey = '';
+  let latestRawKeyId = '';
   let currentRouting = {
     defaultProModel: 'qwen3.8max',
     defaultFastModel: 'deepseek-flash',
@@ -425,6 +426,27 @@
     // Keys List
     const keysBox = $('keys-list');
     const keys = st.keys || [];
+    if (latestRawKeyId && !keys.some((k) => k.id === latestRawKeyId)) {
+      latestRawKey = '';
+      latestRawKeyId = '';
+      const alertBox = $('new-key-alert');
+      if (alertBox) alertBox.classList.add('hidden');
+      renderClientGuides();
+    }
+    if (!latestRawKey) {
+      const firstActive = keys.find((k) => !k.disabled);
+      if (firstActive) {
+        api('/admin/api/keys/reveal', { method: 'POST', body: { id: firstActive.id } })
+          .then((rev) => {
+            if (rev && rev.key && !latestRawKey) {
+              latestRawKey = rev.key;
+              latestRawKeyId = rev.id || firstActive.id;
+              renderClientGuides();
+            }
+          })
+          .catch(() => {});
+      }
+    }
     if (!keys.length) {
       keysBox.innerHTML = `<div class="muted">暂无 API 令牌，请先新建一个令牌供客户端调用。</div>`;
     } else {
@@ -435,11 +457,27 @@
             <div class="muted">累计调用 ${k.requests || 0} 次</div>
           </div>
           <div class="row-gap">
+            <button class="btn btn-xs" data-reveal="${esc(k.id)}">复制密钥</button>
             <button class="btn btn-xs" data-toggle="${esc(k.id)}" data-dis="${!k.disabled}">${k.disabled ? '启用' : '停用'}</button>
             <button class="btn btn-danger btn-xs" data-delkey="${esc(k.id)}">删除</button>
           </div>
         </div>
       `).join('');
+      keysBox.querySelectorAll('[data-reveal]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const rev = await api('/admin/api/keys/reveal', { method: 'POST', body: { id: b.dataset.reveal } });
+            if (rev && rev.key) {
+              latestRawKey = rev.key;
+              latestRawKeyId = rev.id || b.dataset.reveal;
+              renderClientGuides();
+              copyText(rev.key, '已复制完整密钥并同步填入下方接入配置', b);
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      });
       keysBox.querySelectorAll('[data-toggle]').forEach((b) => {
         b.onclick = async () => {
           await api('/admin/api/keys', { method: 'POST', body: { id: b.dataset.toggle, disabled: b.dataset.dis === 'true' } });
@@ -449,7 +487,15 @@
       keysBox.querySelectorAll('[data-delkey]').forEach((b) => {
         b.onclick = async () => {
           if (!confirm('确认删除该令牌？')) return;
-          await api('/admin/api/keys/delete', { method: 'POST', body: { id: b.dataset.delkey } });
+          const delId = b.dataset.delkey;
+          await api('/admin/api/keys/delete', { method: 'POST', body: { id: delId } });
+          if (delId === latestRawKeyId) {
+            latestRawKey = '';
+            latestRawKeyId = '';
+            const alertBox = $('new-key-alert');
+            if (alertBox) alertBox.classList.add('hidden');
+            renderClientGuides();
+          }
           refreshAll();
         };
       });
@@ -705,8 +751,13 @@
 
   $('btn-logout').onclick = async () => {
     try { await api('/admin/api/logout', { method: 'POST', body: {} }); } catch {}
+    clearInterval(pollTimer);
     token = '';
+    latestRawKey = '';
+    latestRawKeyId = '';
     localStorage.removeItem(TOKEN_KEY);
+    if ($('new-key-alert')) $('new-key-alert').classList.add('hidden');
+    if ($('oauth-box')) $('oauth-box').classList.add('hidden');
     showLogin();
   };
 
@@ -716,23 +767,45 @@
     try {
       const r = await api('/admin/api/login/start', { method: 'POST', body: {} });
       $('oauth-link').href = r.url;
-      $('oauth-box').classList.remove('hidden');
+      const oauthBox = $('oauth-box');
+      const statusEl = oauthBox.querySelector('.oauth-status');
+      if (statusEl) {
+        statusEl.style.color = '';
+        statusEl.textContent = '等待浏览器完成授权确认（自动轮询中）…';
+      }
+      oauthBox.classList.remove('hidden');
       $('btn-copy-oauth').onclick = () => {
-        navigator.clipboard.writeText(r.url);
-        toast('授权链接已复制');
+        copyText(r.url, '授权链接已复制');
       };
       clearInterval(pollTimer);
+      let pollFailures = 0;
       pollTimer = setInterval(async () => {
         try {
           const p = await api(`/admin/api/login/poll?flowId=${encodeURIComponent(r.flowId)}`);
+          pollFailures = 0;
+          if (statusEl) {
+            statusEl.style.color = '';
+            statusEl.textContent = '等待浏览器完成授权确认（自动轮询中）…';
+          }
           if (p.status === 'ok') {
             clearInterval(pollTimer);
-            $('oauth-box').classList.add('hidden');
+            oauthBox.classList.add('hidden');
             toast('千问办公账号授权成功！');
             refreshAll();
           }
-        } catch {
-          clearInterval(pollTimer);
+        } catch (err) {
+          pollFailures++;
+          const expired = err && /过期|不存在/.test(err.message || '');
+          if (expired || pollFailures >= 3) {
+            clearInterval(pollTimer);
+            if (statusEl) {
+              statusEl.style.color = '#f87171';
+              statusEl.textContent = `授权轮询已停止：${err.message || '网络异常'}，请重新点击「扫码授权登录」。`;
+            }
+          } else if (statusEl) {
+            statusEl.style.color = '#fbbf24';
+            statusEl.textContent = `轮询遇到临时网络波动 (${pollFailures}/3)，正在自动重试…`;
+          }
         }
       }, 2000);
     } catch (err) {
@@ -779,6 +852,7 @@
       });
       $('key-name').value = '';
       latestRawKey = r.key || '';
+      latestRawKeyId = (r.item && r.item.id) || '';
       renderClientGuides();
       const box = $('new-key-alert');
       box.innerHTML = `新令牌已生成（仅完整显示一次，点击复制；下方客户端接入速查已同步填入）：<br/><strong style="cursor:pointer" id="copy-full-key">${esc(r.key)}</strong>`;

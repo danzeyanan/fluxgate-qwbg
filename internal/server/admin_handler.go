@@ -354,6 +354,24 @@ func (s *Server) handleKeysUpsert(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleKeysReveal(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONBody(r, 16*1024)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	id, _ := body["id"].(string)
+	item, ok := s.store.GetKeyByID(strings.TrimSpace(id))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "令牌不存在"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":  item.ID,
+		"key": item.Key,
+	})
+}
+
 func (s *Server) handleKeysDelete(w http.ResponseWriter, r *http.Request) {
 	body, err := readJSONBody(r, 64*1024)
 	if err != nil {

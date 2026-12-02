@@ -324,6 +324,18 @@ func (s *StateStore) ListKeys(masked bool) []APIKey {
 	return out
 }
 
+// GetKeyByID returns the full unmasked APIKey matching id, if present.
+func (s *StateStore) GetKeyByID(id string) (APIKey, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, k := range s.state.Keys {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return APIKey{}, false
+}
+
 func (s *StateStore) CreateKey(name string) (APIKey, error) {
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {

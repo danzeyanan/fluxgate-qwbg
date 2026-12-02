@@ -8,6 +8,7 @@ data/
 
 # Compiled binaries and test artifacts
 /fluxgate
+/fluxgate.exe
 /bin/
 /dist/
 coverage.out
