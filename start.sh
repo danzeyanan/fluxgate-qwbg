@@ -28,15 +28,63 @@ FluxGate 一键启动脚本
 EOF
 }
 
+REPO_SLUG="danzeyanan/fluxgate-qwbg"
+
+detect_platform() {
+  local os arch
+  case "$(uname -s)" in
+    Linux)  os="linux" ;;
+    Darwin) os="darwin" ;;
+    *)      return 1 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64|amd64)  arch="amd64" ;;
+    arm64|aarch64) arch="arm64" ;;
+    *)             return 1 ;;
+  esac
+  echo "${os}-${arch}"
+}
+
+download_release_binary() {
+  local plat url tmpbin
+  if ! plat="$(detect_platform)"; then
+    return 1
+  fi
+  url="https://github.com/${REPO_SLUG}/releases/latest/download/fluxgate-${plat}"
+  tmpbin="${BIN_PATH}.tmp"
+  echo "[start.sh] 未检测到 Go，尝试下载预编译版本 (${plat}) ..."
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsSL "$url" -o "$tmpbin"; then
+      mv -f "$tmpbin" "$BIN_PATH"
+      chmod +x "$BIN_PATH"
+      return 0
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if wget -qO "$tmpbin" "$url"; then
+      mv -f "$tmpbin" "$BIN_PATH"
+      chmod +x "$BIN_PATH"
+      return 0
+    fi
+  fi
+  rm -f "$tmpbin"
+  return 1
+}
+
 ensure_binary() {
   local force="${1:-0}"
   if [[ "$force" == "1" || ! -x "$BIN_PATH" ]]; then
-    if ! command -v go >/dev/null 2>&1; then
-      echo "[start.sh] 未找到 ./fluxgate 且系统未安装 Go，无法编译。" >&2
-      exit 1
+    if command -v go >/dev/null 2>&1; then
+      echo "[start.sh] 正在编译静态二进制 ./fluxgate ..."
+      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BIN_PATH" ./cmd/fluxgate
+      return 0
     fi
-    echo "[start.sh] 正在编译静态二进制 ./fluxgate ..."
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BIN_PATH" ./cmd/fluxgate
+    if [[ "$force" != "1" ]] && download_release_binary; then
+      echo "[start.sh] 已下载预编译二进制到 ./fluxgate"
+      return 0
+    fi
+    echo "[start.sh] 未找到 ./fluxgate 且自动下载/编译不可用。" >&2
+    echo "[start.sh] 请安装 Go，或从 https://github.com/${REPO_SLUG}/releases 手动下载对应安装包。" >&2
+    exit 1
   fi
 }
 

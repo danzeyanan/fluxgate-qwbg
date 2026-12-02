@@ -8,7 +8,10 @@
 
 ## 最快上手（3 步跑通）
 
-### 第 1 步：拿到代码或可执行文件
+### 第 1 步：拿到程序（不用装 Go 也能直接用）
+
+- **没装 Go（推荐直接下成品）**：去 GitHub 的 **[Releases 页面](https://github.com/danzeyanan/fluxgate-qwbg/releases/latest)** 下载对应系统的压缩包并解压（Windows 下 `.zip`，Linux / macOS 下 `.tar.gz`）。
+- **或者克隆仓库 / 下载源码 ZIP**（没装 Go 时启动脚本也会自动去下载对应平台的预编译程序）：
 
 ```bash
 git clone https://github.com/danzeyanan/fluxgate-qwbg.git
