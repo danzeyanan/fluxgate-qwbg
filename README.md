@@ -18,10 +18,9 @@ git clone https://github.com/danzeyanan/fluxgate-qwbg.git
 cd fluxgate-qwbg
 ```
 
-> 关于唯一依赖的签名文件 `qoder_auth_wasm_bg.wasm`：
-> - 如果电脑上**装过官方「千问办公」桌面端**，启动脚本和程序会自动找到并复制，不用你管；
-> - Linux 如果没装过桌面端，运行 `./start.sh` 时按提示回车即可自动从官方安装包提取；
-> - 其他系统也可以从千问办公安装目录里找到 `qoder_auth_wasm_bg.wasm`，放进项目的 `data/` 文件夹。
+> 关于签名文件 `qoder_auth_wasm_bg.wasm`：
+> - **Releases 压缩包里已经直接带好了**（解压后的 `data/` 目录里自带），不用自己找；
+> - 如果你拉的是源码仓库，运行 `start.bat` / `./start.sh` 时也会自动从本机千问办公客户端或最新 Release 下载补齐。
 
 ### 第 2 步：一键启动并完成一次授权
 

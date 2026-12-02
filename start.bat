@@ -68,6 +68,30 @@ if not exist "%WASM_TARGET%" if not exist "%~dp0qoder_auth_wasm_bg.wasm" (
   )
 )
 
+if not exist "%WASM_TARGET%" if not exist "%~dp0qoder_auth_wasm_bg.wasm" (
+  set "WASM_URL=https://github.com/%REPO_SLUG%/releases/latest/download/qoder_auth_wasm_bg.wasm"
+  echo [FluxGate] 未检测到签名组件，正在自动下载 qoder_auth_wasm_bg.wasm ...
+  where curl.exe >nul 2>&1
+  if not errorlevel 1 (
+    curl.exe -fsSL -o "%WASM_TARGET%.tmp" "!WASM_URL!"
+    if not errorlevel 1 (
+      move /y "%WASM_TARGET%.tmp" "%WASM_TARGET%" >nul
+      echo [FluxGate] 已自动下载签名组件到 %WASM_TARGET%
+    ) else (
+      if exist "%WASM_TARGET%.tmp" del /f /q "%WASM_TARGET%.tmp" >nul
+    )
+  )
+  if not exist "%WASM_TARGET%" (
+    powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -Uri '!WASM_URL!' -OutFile '%WASM_TARGET%.tmp'; exit 0 } catch { exit 1 }" >nul 2>&1
+    if not errorlevel 1 (
+      move /y "%WASM_TARGET%.tmp" "%WASM_TARGET%" >nul
+      echo [FluxGate] 已自动下载签名组件到 %WASM_TARGET%
+    ) else (
+      if exist "%WASM_TARGET%.tmp" del /f /q "%WASM_TARGET%.tmp" >nul
+    )
+  )
+)
+
 echo [FluxGate] 正在启动本地网关并自动打开控制台...
 "%BIN_PATH%" serve --data "%DATA_DIR%" --open %*
 set "EXIT_CODE=%ERRORLEVEL%"

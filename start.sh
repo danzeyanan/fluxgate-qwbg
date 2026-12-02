@@ -113,6 +113,25 @@ ensure_wasm() {
     fi
   done
 
+  local wasm_url="https://github.com/${REPO_SLUG}/releases/latest/download/qoder_auth_wasm_bg.wasm"
+  if command -v curl >/dev/null 2>&1; then
+    echo "[start.sh] 正在从 Release 下载签名组件 qoder_auth_wasm_bg.wasm ..."
+    if curl -fsSL "$wasm_url" -o "${target}.tmp" && [[ -s "${target}.tmp" ]]; then
+      mv -f "${target}.tmp" "$target"
+      echo "[start.sh] 已下载签名组件到 $target"
+      return 0
+    fi
+    rm -f "${target}.tmp"
+  elif command -v wget >/dev/null 2>&1; then
+    echo "[start.sh] 正在从 Release 下载签名组件 qoder_auth_wasm_bg.wasm ..."
+    if wget -qO "${target}.tmp" "$wasm_url" && [[ -s "${target}.tmp" ]]; then
+      mv -f "${target}.tmp" "$target"
+      echo "[start.sh] 已下载签名组件到 $target"
+      return 0
+    fi
+    rm -f "${target}.tmp"
+  fi
+
   if [[ -t 0 ]] && command -v curl >/dev/null 2>&1 && command -v dpkg-deb >/dev/null 2>&1; then
     echo "[start.sh] 未检测到签名组件 $target"
     read -r -p "是否自动从官方 Linux 安装包下载并提取 qoder_auth_wasm_bg.wasm？[Y/n] " ans
