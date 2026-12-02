@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/lanzao/fluxgate/internal/config"
-	"github.com/lanzao/fluxgate/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/config"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
 )
 
 // BuildDeviceProfile constructs a deterministic single-machine fingerprint aligned with Electron conventions.

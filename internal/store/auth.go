@@ -90,10 +90,11 @@ type PanelAuth struct {
 	lockDuration      time.Duration
 	GeneratedPassword string
 
-	mu       sync.Mutex
-	record   panelRecord
-	sessions map[string]time.Time
-	failures map[string]failEntry
+	mu         sync.Mutex
+	record     panelRecord
+	sessions   map[string]time.Time
+	bootTokens map[string]time.Time
+	failures   map[string]failEntry
 }
 
 func NewPanelAuth(dataDir, defaultPassword string) (*PanelAuth, error) {
@@ -108,6 +109,7 @@ func NewPanelAuth(dataDir, defaultPassword string) (*PanelAuth, error) {
 		maxFailures:  5,
 		lockDuration: 15 * time.Minute,
 		sessions:     make(map[string]time.Time),
+		bootTokens:   make(map[string]time.Time),
 		failures:     make(map[string]failEntry),
 	}
 
@@ -255,4 +257,41 @@ func (p *PanelAuth) RevokeSession(token string) {
 	p.mu.Lock()
 	delete(p.sessions, token)
 	p.mu.Unlock()
+}
+
+// IssueBootToken generates a short-lived (15m), single-use local console login token.
+func (p *PanelAuth) IssueBootToken() string {
+	buf := make([]byte, 24)
+	_, _ = rand.Read(buf)
+	tok := base64.RawURLEncoding.EncodeToString(buf)
+	now := time.Now()
+	p.mu.Lock()
+	for k, exp := range p.bootTokens {
+		if now.After(exp) {
+			delete(p.bootTokens, k)
+		}
+	}
+	p.bootTokens[tok] = now.Add(15 * time.Minute)
+	p.mu.Unlock()
+	return tok
+}
+
+// ExchangeBootToken consumes a single-use boot token and issues a regular admin session token.
+func (p *PanelAuth) ExchangeBootToken(boot string) (sessionTok string, expiresInSec int, ok bool) {
+	boot = strings.TrimSpace(boot)
+	if boot == "" {
+		return "", 0, false
+	}
+	now := time.Now()
+	p.mu.Lock()
+	exp, exists := p.bootTokens[boot]
+	if exists {
+		delete(p.bootTokens, boot)
+	}
+	p.mu.Unlock()
+	if !exists || now.After(exp) {
+		return "", 0, false
+	}
+	tok, ttlSec := p.IssueSession()
+	return tok, ttlSec, true
 }

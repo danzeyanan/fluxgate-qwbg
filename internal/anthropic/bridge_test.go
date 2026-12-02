@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lanzao/fluxgate/internal/protocol"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/protocol"
 )
 
 func TestToChatRequest_SystemMessagesToolsAndRoundTrip(t *testing.T) {

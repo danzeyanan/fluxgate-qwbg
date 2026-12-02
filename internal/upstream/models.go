@@ -3,8 +3,8 @@ package upstream
 import (
 	"strings"
 
-	"github.com/lanzao/fluxgate/internal/protocol"
-	"github.com/lanzao/fluxgate/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/protocol"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
 )
 
 type ModelSpec struct {

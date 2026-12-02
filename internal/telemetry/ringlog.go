@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
 )
 
 type LogEntry struct {

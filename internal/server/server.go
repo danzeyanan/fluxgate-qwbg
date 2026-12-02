@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/config"
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/store"
-	"github.com/lanzao/fluxgate/internal/telemetry"
-	"github.com/lanzao/fluxgate/internal/traffic"
-	"github.com/lanzao/fluxgate/internal/upstream"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/config"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/telemetry"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/traffic"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/upstream"
 )
 
 type cachedAsset struct {
@@ -148,6 +148,7 @@ func (s *Server) registerRoutes() {
 
 	// Admin control-plane API
 	s.mux.HandleFunc("POST /admin/api/login", s.guardLocalAdmin(s.handleAdminLogin))
+	s.mux.HandleFunc("POST /admin/api/boot", s.guardLocalAdmin(s.handleAdminBoot))
 	s.mux.HandleFunc("GET /admin/api/session", s.guardLocalAdmin(s.handleAdminSession))
 	s.mux.HandleFunc("POST /admin/api/logout", s.guardLocalAdmin(s.requireAdmin(s.handleAdminLogout)))
 	s.mux.HandleFunc("POST /admin/api/password", s.guardLocalAdmin(s.requireAdmin(s.handleAdminPassword)))

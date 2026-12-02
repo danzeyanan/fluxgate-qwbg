@@ -17,14 +17,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/config"
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/server"
-	"github.com/lanzao/fluxgate/internal/store"
-	"github.com/lanzao/fluxgate/internal/telemetry"
-	"github.com/lanzao/fluxgate/internal/upstream"
-	"github.com/lanzao/fluxgate/internal/wasm"
-	"github.com/lanzao/fluxgate/internal/web"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/config"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/server"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/telemetry"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/upstream"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/wasm"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/web"
 )
 
 type mockSigner struct {
@@ -601,7 +601,7 @@ func TestEndToEndMultiTurnReasoningVaultBackfillAndFinishReasonAutoFix(t *testin
 
 		// Turn 2: Capture upstream payload to verify ReasoningVault restored reasoning_content
 		turn2UpstreamEnv.Store(env)
-		frames := wrapUpstreamSSEChunk(`{"id":"turn-2","choices":[{"index":0,"delta":{"reasoning_content":"已读取 go.mod，准备给出结论。","content":"模块名为 github.com/lanzao/fluxgate"},"finish_reason":"stop"}]}`) +
+		frames := wrapUpstreamSSEChunk(`{"id":"turn-2","choices":[{"index":0,"delta":{"reasoning_content":"已读取 go.mod，准备给出结论。","content":"模块名为 github.com/danzeyanan/fluxgate-qwbg"},"finish_reason":"stop"}]}`) +
 			wrapUpstreamSSEChunk(`[DONE]`)
 		_, _ = w.Write([]byte(frames))
 	}))
@@ -671,7 +671,7 @@ func TestEndToEndMultiTurnReasoningVaultBackfillAndFinishReasonAutoFix(t *testin
 			map[string]any{
 				"role":         "tool",
 				"tool_call_id": "call_vault_001",
-				"content":      "module github.com/lanzao/fluxgate\n\ngo 1.24",
+				"content":      "module github.com/danzeyanan/fluxgate-qwbg\n\ngo 1.24",
 			},
 		},
 	})
@@ -1309,6 +1309,86 @@ func TestEndToEndClaudeCodeAnthropicMessagesAndDynamicRouting(t *testing.T) {
 	}
 	if !sawAnthropicLog {
 		t.Fatalf("expected RingLogger to record Protocol=\"anthropic\"")
+	}
+}
+
+func TestHalfOpenProbeReleaseOnClient400AndBootToken(t *testing.T) {
+	var stage atomic.Int32
+	mockUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := stage.Add(1)
+		switch n {
+		case 1:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"message":"rate limited"}}`))
+		case 2:
+			// Client-side 400 during Half-Open probe must release probe lock without closing circuit
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"bad request payload"}}`))
+		default:
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(
+				wrapUpstreamSSEChunk(`{"id":"probe-ok","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}`) +
+					wrapUpstreamSSEChunk(`[DONE]`),
+			))
+		}
+	}))
+	defer mockUpstream.Close()
+
+	gw, apiKey, _, _ := setupTestGateway(t, mockUpstream.URL, func(c *config.Config) {
+		c.ModelCooldown = 1 * time.Second
+	})
+
+	callChat := func() *http.Response {
+		req, _ := http.NewRequest(http.MethodPost, gw.URL+"/v1/chat/completions", bytes.NewReader([]byte(
+			`{"model":"deepseek-flash","stream":false,"messages":[{"role":"user","content":"hi"}]}`,
+		)))
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp
+	}
+
+	// 1. 429 opens the circuit
+	r1 := callChat()
+	if r1.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on step 1, got %d", r1.StatusCode)
+	}
+
+	// Wait past 1s base cooldown so circuit transitions Open -> Half-Open
+	time.Sleep(1150 * time.Millisecond)
+
+	// 2. First half-open probe gets 400 -> must NOT close circuit
+	r2 := callChat()
+	if r2.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 on step 2, got %d", r2.StatusCode)
+	}
+	if r2.Header.Get("X-FluxGate-Circuit") != "half-open-probe" {
+		t.Fatalf("expected X-FluxGate-Circuit=half-open-probe on step 2, got %q", r2.Header.Get("X-FluxGate-Circuit"))
+	}
+
+	// 3. Subsequent request must STILL enter as a half-open probe (and now close it on 200)
+	r3 := callChat()
+	if r3.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on step 3, got %d", r3.StatusCode)
+	}
+	if r3.Header.Get("X-FluxGate-Circuit") != "half-open-probe" {
+		t.Fatalf("expected step 3 to still be admitted as half-open-probe, got %q", r3.Header.Get("X-FluxGate-Circuit"))
+	}
+
+	// 4. Circuit is now Closed -> no half-open header
+	r4 := callChat()
+	if r4.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on step 4, got %d", r4.StatusCode)
+	}
+	if got := r4.Header.Get("X-FluxGate-Circuit"); got != "" {
+		t.Fatalf("expected closed circuit header empty on step 4, got %q", got)
 	}
 }
 

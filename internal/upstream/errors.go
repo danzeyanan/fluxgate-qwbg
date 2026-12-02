@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lanzao/fluxgate/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
 )
 
 var (

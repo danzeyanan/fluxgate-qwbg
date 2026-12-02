@@ -112,6 +112,19 @@ func (b *ModelBreaker) RecordSuccess(model string) {
 	b.mu.Unlock()
 }
 
+// ReleaseProbe clears the in-flight probe lock while keeping the circuit in Half-Open.
+// Used when a probe exits due to client cancel (499), client 4xx, or panic recovery.
+func (b *ModelBreaker) ReleaseProbe(model string) {
+	if model == "" {
+		return
+	}
+	b.mu.Lock()
+	if c, ok := b.circuits[model]; ok && c.state == StateHalfOpen {
+		c.probeInFlight = false
+	}
+	b.mu.Unlock()
+}
+
 // RecordFailure updates circuit state on upstream 429 or 5xx errors.
 // A 429 immediately trips the circuit; 5xx errors trip after 3 consecutive failures.
 func (b *ModelBreaker) RecordFailure(model string, statusCode int, reason string) {

@@ -51,6 +51,48 @@
       </div>
     </header>
 
+    <!-- 3-Step Out-of-the-Box Onboarding Banner (auto-hides once ready) -->
+    <section id="onboarding-card" class="card onboarding-card hidden">
+      <div class="card-head">
+        <div>
+          <div class="guide-heading-row">
+            <h2>快速就绪向导</h2>
+            <span id="onboard-progress-badge" class="badge badge-warn">待完成初始化</span>
+          </div>
+          <p class="muted">只需确认以下 3 项状态即可直接接入 Claude Code / Codex / Pi（全部就绪后自动收起）</p>
+        </div>
+        <div class="row-gap">
+          <button id="btn-onboard-oauth" type="button" class="btn btn-primary btn-sm">去授权千问账号</button>
+        </div>
+      </div>
+      <div class="onboard-steps">
+        <div class="onboard-step" id="onboard-step-wasm">
+          <div class="onboard-step-head">
+            <span class="onboard-num">1</span>
+            <strong>WASM 签名引擎</strong>
+            <span id="onboard-wasm-badge" class="badge badge-neutral">检测中</span>
+          </div>
+          <p id="onboard-wasm-desc" class="muted">等待检测 qoder_auth_wasm_bg.wasm</p>
+        </div>
+        <div class="onboard-step" id="onboard-step-acc">
+          <div class="onboard-step-head">
+            <span class="onboard-num">2</span>
+            <strong>千问办公账号授权</strong>
+            <span id="onboard-acc-badge" class="badge badge-neutral">检测中</span>
+          </div>
+          <p id="onboard-acc-desc" class="muted">点击上方「去授权千问账号」或运行 <code>./fluxgate login</code></p>
+        </div>
+        <div class="onboard-step" id="onboard-step-key">
+          <div class="onboard-step-head">
+            <span class="onboard-num">3</span>
+            <strong>默认接入令牌</strong>
+            <span id="onboard-key-badge" class="badge badge-neutral">检测中</span>
+          </div>
+          <p id="onboard-key-desc" class="muted">首次启动自动生成，亦可在一键命令 <code>./fluxgate claude</code> 直接免配置拉起</p>
+        </div>
+      </div>
+    </section>
+
     <!-- KPI Strip -->
     <section class="kpi-grid">
       <div class="kpi-card">
@@ -277,7 +319,7 @@
                     <button type="button" class="btn btn-xs" data-copy-target="code-guide-claude">复制命令</button>
                   </div>
                   <pre class="code-block"><code id="code-guide-claude">export ANTHROPIC_BASE_URL="http://127.0.0.1:4022"
-export ANTHROPIC_API_KEY="fg_your_api_key"
+export ANTHROPIC_API_KEY="sk-fg-your_api_key"
 claude</code></pre>
                 </div>
 
@@ -289,7 +331,7 @@ claude</code></pre>
                   <pre class="code-block"><code id="code-guide-claude-json">{
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4022",
-    "ANTHROPIC_API_KEY": "fg_your_api_key"
+    "ANTHROPIC_API_KEY": "sk-fg-your_api_key"
   }
 }</code></pre>
                 </div>
@@ -309,7 +351,7 @@ claude</code></pre>
       "name": "FluxGate",
       "baseUrl": "http://127.0.0.1:4022/v1",
       "api": "openai-completions",
-      "apiKey": "fg_your_api_key",
+      "apiKey": "sk-fg-your_api_key",
       "compat": {
         "supportsDeveloperRole": true,
         "supportsReasoningEffort": true,
@@ -371,7 +413,7 @@ wire_api = "responses"</code></pre>
 
 client = OpenAI(
     base_url="http://127.0.0.1:4022/v1",
-    api_key="fg_your_api_key",
+    api_key="sk-fg-your_api_key",
 )
 
 # 1) 标准 Chat Completions — 模型后缀直控思考档位 (:nothink 极速关闭 / :high 强制深度推理)

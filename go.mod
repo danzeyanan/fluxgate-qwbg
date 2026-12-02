@@ -1,4 +1,4 @@
-module github.com/lanzao/fluxgate
+module github.com/danzeyanan/fluxgate-qwbg
 
 go 1.26.0
 

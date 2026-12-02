@@ -345,6 +345,45 @@ func (s *StateStore) CreateKey(name string) (APIKey, error) {
 	return item, err
 }
 
+// ActiveKey returns the first enabled API key (unmasked), if any.
+func (s *StateStore) ActiveKey() (APIKey, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, k := range s.state.Keys {
+		if !k.Disabled {
+			return k, true
+		}
+	}
+	return APIKey{}, false
+}
+
+// EnsureDefaultKey returns an active key if keys already exist, or creates one named `name`
+// when the store has no keys at all (first-run out-of-the-box setup).
+func (s *StateStore) EnsureDefaultKey(name string) (APIKey, bool, error) {
+	s.mu.RLock()
+	if len(s.state.Keys) > 0 {
+		var fallback APIKey
+		for _, k := range s.state.Keys {
+			if !k.Disabled {
+				s.mu.RUnlock()
+				return k, false, nil
+			}
+			if fallback.Key == "" {
+				fallback = k
+			}
+		}
+		s.mu.RUnlock()
+		return fallback, false, nil
+	}
+	s.mu.RUnlock()
+
+	item, err := s.CreateKey(name)
+	if err != nil {
+		return APIKey{}, false, err
+	}
+	return item, true, nil
+}
+
 func (s *StateStore) UpdateKey(id string, name *string, disabled *bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

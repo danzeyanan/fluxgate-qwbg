@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/config"
-	"github.com/lanzao/fluxgate/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/config"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
 )
 
 const (

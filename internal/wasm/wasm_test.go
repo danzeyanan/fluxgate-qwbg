@@ -12,10 +12,13 @@ import (
 func locateWasm(t testing.TB) string {
 	t.Helper()
 	candidates := []string{
+		os.Getenv("FG_WASM_PATH"),
 		filepath.Join("..", "..", "data", "qoder_auth_wasm_bg.wasm"),
-		"/home/lanzao/tools/fluxgate/data/qoder_auth_wasm_bg.wasm",
 	}
 	for _, c := range candidates {
+		if c == "" {
+			continue
+		}
 		if _, err := os.Stat(c); err == nil {
 			return c
 		}

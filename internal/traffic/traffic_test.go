@@ -50,6 +50,39 @@ func TestModelBreakerThreeStateTransitionsAndIsolation(t *testing.T) {
 	}
 }
 
+func TestModelBreakerReleaseProbeKeepsHalfOpen(t *testing.T) {
+	now := time.Now()
+	cb := NewModelBreaker(10*time.Second, func() time.Time { return now })
+	cb.jitter = false
+
+	cb.RecordFailure("qwen3.8max", 429, "rate limited")
+	now = now.Add(11 * time.Second)
+
+	// Acquire half-open probe lock
+	ok, probe, _, _ := cb.Allow("qwen3.8max")
+	if !ok || !probe {
+		t.Fatalf("expected half-open probe admitted")
+	}
+	// Concurrent caller must be blocked while probe is in flight
+	if ok2, _, _, _ := cb.Allow("qwen3.8max"); ok2 {
+		t.Fatalf("expected second concurrent caller blocked during in-flight probe")
+	}
+
+	// Client cancel / 4xx releases the lock WITHOUT closing the circuit
+	cb.ReleaseProbe("qwen3.8max")
+
+	// Next caller must still be admitted as a half-open probe (isProbe=true), not closed traffic
+	ok3, probe3, _, _ := cb.Allow("qwen3.8max")
+	if !ok3 || !probe3 {
+		t.Fatalf("expected subsequent request after ReleaseProbe to remain half-open probe, got ok=%v isProbe=%v", ok3, probe3)
+	}
+	// Only real upstream success transitions Half-Open -> Closed
+	cb.RecordSuccess("qwen3.8max")
+	if ok4, probe4, _, _ := cb.Allow("qwen3.8max"); !ok4 || probe4 {
+		t.Fatalf("expected Closed state after RecordSuccess, got ok=%v isProbe=%v", ok4, probe4)
+	}
+}
+
 func TestSingleflightCoalescesConcurrentRefresh(t *testing.T) {
 	sf := NewSingleflight[string]()
 	var upstreamCalls atomic.Int32

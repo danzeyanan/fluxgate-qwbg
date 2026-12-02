@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/store"
-	"github.com/lanzao/fluxgate/internal/telemetry"
-	"github.com/lanzao/fluxgate/internal/upstream"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/telemetry"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/upstream"
 )
 
 const loginFlowTTL = 10 * time.Minute
@@ -55,6 +55,25 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.panelAuth.ResetFailures(ip)
 	tok, expSec := s.panelAuth.IssueSession()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"token":     tok,
+		"expiresIn": expSec,
+	})
+}
+
+func (s *Server) handleAdminBoot(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONBody(r, 16*1024)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "无效请求"})
+		return
+	}
+	boot, _ := body["boot"].(string)
+	tok, expSec, ok := s.panelAuth.ExchangeBootToken(boot)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "一次性免密链接无效或已过期，请使用控制台密码登录"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
 		"token":     tok,

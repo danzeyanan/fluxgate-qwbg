@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/traffic"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/traffic"
 )
 
 type HourlyBucket struct {

@@ -58,14 +58,12 @@ type Config struct {
 
 func Load() Config {
 	cwd, _ := os.Getwd()
-	dataDir := envStr("FG_DATA_DIR", filepath.Join(cwd, "data"))
-	wasmDefault := filepath.Join(dataDir, "qoder_auth_wasm_bg.wasm")
-	if _, err := os.Stat(wasmDefault); err != nil {
-		alt := filepath.Join(cwd, "qoder_auth_wasm_bg.wasm")
-		if _, err2 := os.Stat(alt); err2 == nil {
-			wasmDefault = alt
-		}
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
 	}
+	userCfgDir, _ := os.UserConfigDir()
+	dataDir, wasmDefault := ResolvePaths(cwd, exeDir, userCfgDir, os.Getenv("FG_DATA_DIR"))
 
 	poolSize := envInt("FG_WASM_POOL_SIZE", min(max(runtime.GOMAXPROCS(0), 2), 8))
 
@@ -161,4 +159,89 @@ func envBoolDefaultTrue(key string) bool {
 	default:
 		return true
 	}
+}
+
+const WasmFileName = "qoder_auth_wasm_bg.wasm"
+
+// ResolvePaths picks the persistent data directory and locates qoder_auth_wasm_bg.wasm
+// cleanly regardless of the caller's working directory:
+//  1. FG_DATA_DIR override (if provided)
+//  2. Portable ./data when running inside a directory/repo that already holds data/ or the WASM file
+//  3. Portable <exeDir>/data when placed alongside the binary
+//  4. OS user config directory (e.g. ~/.config/fluxgate)
+func ResolvePaths(cwd, exeDir, userConfigDir, overrideDataDir string) (dataDir, wasmPath string) {
+	dataDir = strings.TrimSpace(overrideDataDir)
+	if dataDir == "" {
+		switch {
+		case cwd != "" && (dirExists(filepath.Join(cwd, "data")) || fileExists(filepath.Join(cwd, WasmFileName))):
+			dataDir = filepath.Join(cwd, "data")
+		case exeDir != "" && (dirExists(filepath.Join(exeDir, "data")) || fileExists(filepath.Join(exeDir, WasmFileName))):
+			dataDir = filepath.Join(exeDir, "data")
+		case strings.TrimSpace(userConfigDir) != "":
+			dataDir = filepath.Join(userConfigDir, "fluxgate")
+		default:
+			dataDir = filepath.Join(cwd, "data")
+		}
+	}
+
+	candidates := []string{
+		filepath.Join(dataDir, WasmFileName),
+		filepath.Join(cwd, WasmFileName),
+		filepath.Join(cwd, "data", WasmFileName),
+	}
+	if exeDir != "" {
+		candidates = append(candidates,
+			filepath.Join(exeDir, "data", WasmFileName),
+			filepath.Join(exeDir, WasmFileName),
+		)
+	}
+	candidates = append(candidates, defaultClientWasmPaths()...)
+
+	for _, c := range candidates {
+		if c != "" && fileExists(c) {
+			return dataDir, c
+		}
+	}
+	return dataDir, filepath.Join(dataDir, WasmFileName)
+}
+
+func defaultClientWasmPaths() []string {
+	switch runtime.GOOS {
+	case "darwin":
+		return []string{
+			"/Applications/QwenWork.app/Contents/Resources/qoder-auth-wasm/" + WasmFileName,
+			"/Applications/QwenWorkCN.app/Contents/Resources/qoder-auth-wasm/" + WasmFileName,
+		}
+	case "windows":
+		localApp := os.Getenv("LOCALAPPDATA")
+		if localApp == "" {
+			return nil
+		}
+		return []string{
+			filepath.Join(localApp, "Programs", "QwenWorkCN", "resources", "qoder-auth-wasm", WasmFileName),
+			filepath.Join(localApp, "Programs", "QwenWork", "resources", "qoder-auth-wasm", WasmFileName),
+		}
+	default:
+		home, _ := os.UserHomeDir()
+		paths := []string{
+			"/opt/apps/QwenWorkCN/resources/qoder-auth-wasm/" + WasmFileName,
+			"/opt/QwenWorkCN/resources/qoder-auth-wasm/" + WasmFileName,
+			"/opt/qwenworkcn/resources/qoder-auth-wasm/" + WasmFileName,
+			"/opt/QwenWork/resources/qoder-auth-wasm/" + WasmFileName,
+		}
+		if home != "" {
+			paths = append(paths, filepath.Join(home, ".local", "share", "qwenworkcn", "resources", "qoder-auth-wasm", WasmFileName))
+		}
+		return paths
+	}
+}
+
+func fileExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
+
+func dirExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }

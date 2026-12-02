@@ -239,7 +239,7 @@ func TestToChatRequest_MultiTurnPiAndCodexTranscript(t *testing.T) {
 			{
 				"type": "function_call_output",
 				"call_id": "call_bash_1|fc_001",
-				"output": [{"type": "input_text", "text": "PASS\nok github.com/lanzao/fluxgate"}]
+				"output": [{"type": "input_text", "text": "PASS\nok github.com/danzeyanan/fluxgate-qwbg"}]
 			},
 			{
 				"type": "custom_tool_call_output",
@@ -372,7 +372,7 @@ func TestToChatRequest_MultiTurnPiAndCodexTranscript(t *testing.T) {
 		t.Fatalf("unexpected custom_tool_call arguments JSON: %s", patchArgsStr)
 	}
 
-	if msgs[4]["role"] != "tool" || msgs[4]["tool_call_id"] != "call_bash_1" || msgs[4]["content"] != "PASS\nok github.com/lanzao/fluxgate" {
+	if msgs[4]["role"] != "tool" || msgs[4]["tool_call_id"] != "call_bash_1" || msgs[4]["content"] != "PASS\nok github.com/danzeyanan/fluxgate-qwbg" {
 		t.Fatalf("msg[4] tool output mismatch: %+v", msgs[4])
 	}
 	if msgs[5]["role"] != "tool" || msgs[5]["tool_call_id"] != "call_patch_2" || msgs[5]["content"] != "Patch applied cleanly" {
@@ -791,7 +791,7 @@ func TestStreamTranslator_FullLifecycleAndRoundTrip(t *testing.T) {
 	}
 	replayInput = append(replayInput, termOut...)
 	replayInput = append(replayInput,
-		map[string]any{"type": "function_call_output", "call_id": blocks[2].ID, "output": "module github.com/lanzao/fluxgate"},
+		map[string]any{"type": "function_call_output", "call_id": blocks[2].ID, "output": "module github.com/danzeyanan/fluxgate-qwbg"},
 		map[string]any{"type": "function_call_output", "call_id": blocks[3].ID, "output": "stream_pipe.go:57"},
 	)
 

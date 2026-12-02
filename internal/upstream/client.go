@@ -15,14 +15,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/anthropic"
-	"github.com/lanzao/fluxgate/internal/config"
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/protocol"
-	"github.com/lanzao/fluxgate/internal/responses"
-	"github.com/lanzao/fluxgate/internal/store"
-	"github.com/lanzao/fluxgate/internal/traffic"
-	"github.com/lanzao/fluxgate/internal/wasm"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/anthropic"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/config"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/protocol"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/responses"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/traffic"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/wasm"
 )
 
 const inferSSEPath = "/algo/api/v2/service/pro/sse/agent_chat_generation"

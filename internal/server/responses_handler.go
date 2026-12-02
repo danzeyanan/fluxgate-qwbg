@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/telemetry"
-	"github.com/lanzao/fluxgate/internal/upstream"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/telemetry"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/upstream"
 )
 
 func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
@@ -65,8 +65,14 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		writeOpenAIError(w, http.StatusTooManyRequests, "insufficient_quota", msg, waitSec)
 		return
 	}
+	probeDone := !isProbe
 	if isProbe {
 		w.Header().Set("X-FluxGate-Circuit", "half-open-probe")
+		defer func() {
+			if !probeDone {
+				s.breaker.ReleaseProbe(spec.UpstreamKey)
+			}
+		}()
 	}
 
 	s.metrics.TotalRequests.Add(1)
@@ -118,8 +124,10 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 			s.ewma.ObserveError(spec.PublicID)
 			if pe.Status == 429 || pe.Status >= 500 {
 				s.breaker.RecordFailure(spec.UpstreamKey, pe.Status, pe.Message)
+				probeDone = true
 			} else if isProbe {
-				s.breaker.RecordSuccess(spec.UpstreamKey)
+				s.breaker.ReleaseProbe(spec.UpstreamKey)
+				probeDone = true
 			}
 			s.ringLog.Record(telemetry.LogEntry{
 				Type:     "chat_error",
@@ -134,7 +142,8 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 				Phases:   phases,
 			})
 		} else if isProbe {
-			s.breaker.RecordSuccess(spec.UpstreamKey)
+			s.breaker.ReleaseProbe(spec.UpstreamKey)
+			probeDone = true
 		}
 
 		if !headersCommitted && pe.Status != 499 {
@@ -149,6 +158,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 
 	// Success: close circuit breaker & update EWMA latency estimator
 	s.breaker.RecordSuccess(spec.UpstreamKey)
+	probeDone = true
 	if phases != nil {
 		s.ewma.ObserveSuccess(spec.PublicID, float64(phases.TTFTMs), phases.TPOTMs)
 	}

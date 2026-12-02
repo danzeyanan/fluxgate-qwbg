@@ -2,7 +2,7 @@
 
 **FluxGate** 是一个基于 **Go + wazero（纯 Go 零 CGO AOT WebAssembly 引擎）** 从零构建的低延迟、自适应保活、高可观测、**原生三协议栈（`/v1/messages` + `/v1/responses` + `/v1/chat/completions`）与全自动防降智** 流式推理网关。
 
-整个项目编译为 **单个 ~9.8 MB 自包含静态二进制文件**（内嵌实时网络遥测控制台、跨生态 Pro/Fast 模型路由自选台、客户端满血接入向导与 Prometheus 指标端点），无需 Node.js 运行时或外部数据库，**单端口零外部插件原生满血驱动编程御三家：Claude Code、Codex CLI、Pi CLI** 以及各类 OpenAI / Anthropic SDK 项目。
+整个项目编译为 **单个 ~10 MB 自包含静态二进制文件**（内嵌实时网络遥测控制台、跨生态 Pro/Fast 模型路由自选台、客户端满血接入向导与 Prometheus 指标端点），无需 Node.js 运行时或外部数据库，**单端口零外部插件原生满血驱动编程御三家：Claude Code、Codex CLI、Pi CLI** 以及各类 OpenAI / Anthropic SDK 项目。
 
 ---
 
@@ -123,7 +123,7 @@ stateDiagram-v2
 | **`BenchmarkSSEScannerThroughput`** | **1,368.89 MB/s** (`11.0 µs` / 128 帧) | `30.9 KB/op` | 零正则字节游标解析器，平均单帧解析仅 **~86 ns** |
 | **`BenchmarkPoolPrepareInfer`** | **244.8 µs/op** (`0.24 ms`) | `14.9 KB/op` | 纯 Go `wazero` AOT 实例池并发完成完整请求加密与签名 |
 | **`BenchmarkEndToEndSSEProxyOverhead`** | **189.4 µs/op** (`0.19 ms`, ~5,280 RPS) | `114.7 KB/op` | 完整 HTTP 网关端到端流式转发附加开销（含鉴权/限流/熔断/解包/重写/探针） |
-| **二进制体积 / 空载常驻内存 (RSS)** | **9.4 MB** 单文件 | **~18 MB RSS** | 对比传统 Node.js + PM2 方案节省约 70% 常驻内存 |
+| **二进制体积 / 空载常驻内存 (RSS)** | **~10.4 MB** 单文件 | **~18 MB RSS** | 对比传统 Node.js + PM2 方案节省约 70% 常驻内存 |
 
 复现全部单元测试、弱网混沌测试（1 字节极限拆包、客户端断连级联取消、16 并发 `401` Singleflight 合并、模型级 `429` 熔断隔离）与基准压测：
 
@@ -134,18 +134,33 @@ go test -run='^$' -bench=. -benchmem ./internal/wasm ./internal/netx ./internal/
 
 ---
 
-## 快速启动
+## 快速启动（开箱即用）
 
-1. **准备签名组件**：将 `qoder_auth_wasm_bg.wasm` 放入 `./data/qoder_auth_wasm_bg.wasm`（或通过环境变量 `FG_WASM_PATH` 指定路径）。
-2. **编译并运行**：
+### 方式一：一键脚本启动（最简单）
+
+```bash
+./start.sh --open        # 自动编译、探测/提取 WASM 并在浏览器打开免密引导页
+./start.sh --bg          # 后台常驻运行（日志写入 data/fluxgate.log，./start.sh --stop 可停止）
+./start.sh --claude      # 一键注入环境变量并直接启动 Claude Code
+```
+
+### 方式二：手动运行单文件二进制
 
 ```bash
 go build -trimpath -ldflags="-s -w" -o fluxgate ./cmd/fluxgate
-./fluxgate
+
+# 任意目录直接运行（自动识别 ./data、可执行文件旁 data/ 或 ~/.config/fluxgate）
+./fluxgate --open
+
+# 常用子命令
+./fluxgate login --open  # 终端完成千问办公扫码授权
+./fluxgate claude        # 一键直连启动 Claude Code（若网关未开会自动临时拉起）
+./fluxgate env           # 打印环境变量导出命令
+./fluxgate doctor        # 环境与健康状态自检
 ```
 
 3. **访问端点**：
-   - **Web 监控、模型路由与授权控制台**：`http://127.0.0.1:4022/admin`（首次启动终端会打印随机初始密码；支持可视化配置 Pro/Fast 底座路由、一键复制御三家配置与三协议实时探针）
+   - **Web 监控、模型路由与授权控制台**：`http://127.0.0.1:4022/admin`（首次启动终端会打印随机初始密码与 **15 分钟一次性免密直达链接**；自动创建默认 API 令牌，支持 3 步快速就绪向导、可视化配置 Pro/Fast 底座路由与三协议实时探针）
    - **Anthropic Messages 接口（Claude Code）**：`POST http://127.0.0.1:4022/v1/messages`（含 `/v1/messages/count_tokens` 及 `/v1/v1/messages` 容错别名）
    - **OpenAI Responses 接口（Codex CLI）**：`POST http://127.0.0.1:4022/v1/responses`
    - **OpenAI Chat Completions 接口（Pi / 通用 SDK）**：`POST http://127.0.0.1:4022/v1/chat/completions`
@@ -167,7 +182,7 @@ go build -trimpath -ldflags="-s -w" -o fluxgate ./cmd/fluxgate
 
 ```bash
 export ANTHROPIC_BASE_URL="http://127.0.0.1:4022"
-export ANTHROPIC_API_KEY="fg_your_api_key"
+export ANTHROPIC_API_KEY="sk-fg-your_api_key"
 claude
 ```
 
@@ -177,7 +192,7 @@ claude
 {
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:4022",
-    "ANTHROPIC_API_KEY": "fg_your_api_key"
+    "ANTHROPIC_API_KEY": "sk-fg-your_api_key"
   }
 }
 ```
@@ -194,7 +209,7 @@ claude
       "name": "FluxGate",
       "baseUrl": "http://127.0.0.1:4022/v1",
       "api": "openai-completions",
-      "apiKey": "fg_your_api_key",
+      "apiKey": "sk-fg-your_api_key",
       "compat": {
         "supportsDeveloperRole": true,
         "supportsReasoningEffort": true,
@@ -230,7 +245,7 @@ wire_api = "responses"
 启动前导出网关创建的令牌：
 
 ```bash
-export FLUXGATE_API_KEY="fg_your_api_key"
+export FLUXGATE_API_KEY="sk-fg-your_api_key"
 codex
 ```
 
@@ -243,7 +258,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="http://127.0.0.1:4022/v1",
-    api_key="fg_your_api_key",
+    api_key="sk-fg-your_api_key",
 )
 
 # 极速非思考模式：追加 :nothink 显式关闭推理
@@ -275,7 +290,7 @@ import anthropic
 
 client = anthropic.Anthropic(
     base_url="http://127.0.0.1:4022",
-    api_key="fg_your_api_key",
+    api_key="sk-fg-your_api_key",
 )
 
 msg = client.messages.create(
@@ -293,7 +308,7 @@ import OpenAI from "openai";
 
 const client = new OpenAI({
   baseURL: "http://127.0.0.1:4022/v1",
-  apiKey: process.env.FLUXGATE_API_KEY ?? "fg_your_api_key",
+  apiKey: process.env.FLUXGATE_API_KEY ?? "sk-fg-your_api_key",
 });
 
 // 原生流式 Responses API
@@ -326,7 +341,7 @@ import (
 func main() {
 	client := openai.NewClient(
 		option.WithBaseURL("http://127.0.0.1:4022/v1"),
-		option.WithAPIKey("fg_your_api_key"),
+		option.WithAPIKey("sk-fg-your_api_key"),
 	)
 
 	chat, err := client.Chat.Completions.New(context.Background(), openai.ChatCompletionNewParams{

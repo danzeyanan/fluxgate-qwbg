@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lanzao/fluxgate/internal/anthropic"
-	"github.com/lanzao/fluxgate/internal/netx"
-	"github.com/lanzao/fluxgate/internal/store"
-	"github.com/lanzao/fluxgate/internal/telemetry"
-	"github.com/lanzao/fluxgate/internal/upstream"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/anthropic"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/netx"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/store"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/telemetry"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/upstream"
 )
 
 func writeAnthropicError(w http.ResponseWriter, status int, message string, retryAfterSec int) {
@@ -83,8 +83,14 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 		writeAnthropicError(w, http.StatusTooManyRequests, msg, waitSec)
 		return
 	}
+	probeDone := !isProbe
 	if isProbe {
 		w.Header().Set("X-FluxGate-Circuit", "half-open-probe")
+		defer func() {
+			if !probeDone {
+				s.breaker.ReleaseProbe(spec.UpstreamKey)
+			}
+		}()
 	}
 
 	s.metrics.TotalRequests.Add(1)
@@ -142,8 +148,10 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 			s.ewma.ObserveError(spec.PublicID)
 			if pe.Status == 429 || pe.Status >= 500 {
 				s.breaker.RecordFailure(spec.UpstreamKey, pe.Status, pe.Message)
+				probeDone = true
 			} else if isProbe {
-				s.breaker.RecordSuccess(spec.UpstreamKey)
+				s.breaker.ReleaseProbe(spec.UpstreamKey)
+				probeDone = true
 			}
 			s.ringLog.Record(telemetry.LogEntry{
 				Type:     "chat_error",
@@ -158,7 +166,8 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 				Phases:   phases,
 			})
 		} else if isProbe {
-			s.breaker.RecordSuccess(spec.UpstreamKey)
+			s.breaker.ReleaseProbe(spec.UpstreamKey)
+			probeDone = true
 		}
 
 		if !headersCommitted && pe.Status != 499 {
@@ -172,6 +181,7 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 	}
 
 	s.breaker.RecordSuccess(spec.UpstreamKey)
+	probeDone = true
 	if phases != nil {
 		s.ewma.ObserveSuccess(spec.PublicID, float64(phases.TTFTMs), phases.TPOTMs)
 	}

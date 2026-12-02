@@ -111,7 +111,7 @@
   function renderClientGuides() {
     const baseOrigin = `${location.protocol}//${location.host}`;
     const baseUrl = `${baseOrigin}/v1`;
-    const sampleKey = latestRawKey || 'fg_your_api_key';
+    const sampleKey = latestRawKey || 'sk-fg-your_api_key';
     const proModel = currentRouting.defaultProModel || 'qwen3.8max';
     const fastModel = currentRouting.defaultFastModel || 'deepseek-flash';
     const fastDisplay = currentRouting.fastModelDisableThinking ? `${fastModel}:nothink` : fastModel;
@@ -264,7 +264,7 @@
     }
     const res = await fetch(path, { ...opts, headers });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && path !== '/admin/api/login') {
+    if (res.status === 401 && path !== '/admin/api/login' && path !== '/admin/api/boot') {
       showLogin();
       throw new Error(data.error || '会话已过期');
     }
@@ -379,6 +379,7 @@
     }
     updateRoutingSummaryBadge();
     renderClientGuides();
+    renderOnboarding(st);
 
     // Account Card
     const accBox = $('account-card');
@@ -464,6 +465,72 @@
         <div>客户端伪装版本: <code>${esc(rt.releaseVersion)}</code></div>
       `;
     }
+  }
+
+  function renderOnboarding(st) {
+    const card = $('onboarding-card');
+    if (!card) return;
+    const signer = (st.runtime && st.runtime.signer) || {};
+    const hasWasm = Boolean(signer.ok);
+    const hasAcc = Boolean(st.account);
+    const activeKeys = (st.keys || []).filter((k) => !k.disabled);
+    const hasKey = activeKeys.length > 0;
+
+    if (hasWasm && hasAcc && hasKey) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    card.classList.remove('hidden');
+    const doneCount = [hasWasm, hasAcc, hasKey].filter(Boolean).length;
+    const prog = $('onboard-progress-badge');
+    if (prog) prog.textContent = `${doneCount} / 3 已就绪`;
+
+    const setStep = (stepId, badgeId, descId, ok, okLabel, errLabel, descHtml) => {
+      const box = $(stepId);
+      const b = $(badgeId);
+      const d = $(descId);
+      if (box) box.classList.toggle('is-ok', ok);
+      if (b) {
+        b.className = `badge ${ok ? 'badge-ok' : 'badge-err'}`;
+        b.textContent = ok ? okLabel : errLabel;
+      }
+      if (d) d.innerHTML = descHtml;
+    };
+
+    setStep(
+      'onboard-step-wasm',
+      'onboard-wasm-badge',
+      'onboard-wasm-desc',
+      hasWasm,
+      '已加载',
+      '缺失',
+      hasWasm
+        ? `WASM AOT 实例池 x${signer.poolSize || 1} 运行中`
+        : `未找到 <code>qoder_auth_wasm_bg.wasm</code>：${esc(signer.error || '请放入 data/ 目录或执行 ./start.sh')}`
+    );
+    setStep(
+      'onboard-step-acc',
+      'onboard-acc-badge',
+      'onboard-acc-desc',
+      hasAcc,
+      '已授权',
+      '未绑定',
+      hasAcc
+        ? `当前账号：<strong>${esc(st.account.email || st.account.uid)}</strong>`
+        : '点击右上角「去授权千问账号」扫码，或在终端执行 <code>./fluxgate login</code>'
+    );
+    setStep(
+      'onboard-step-key',
+      'onboard-key-badge',
+      'onboard-key-desc',
+      hasKey,
+      '已启用',
+      '待创建',
+      hasKey
+        ? `已有 ${activeKeys.length} 个启用令牌（终端运行 <code>./fluxgate claude</code> 即可直连）`
+        : '前往「单号设备与令牌」新建 API 令牌'
+    );
   }
 
   function renderStats(s) {
@@ -607,6 +674,16 @@
       });
     };
   });
+
+  const onboardOAuthBtn = $('btn-onboard-oauth');
+  if (onboardOAuthBtn) {
+    onboardOAuthBtn.onclick = () => {
+      const authTab = document.querySelector('.tab[data-tab="auth"]');
+      if (authTab) authTab.click();
+      const startBtn = $('btn-oauth-start');
+      if (startBtn) startBtn.click();
+    };
+  }
 
   $('login-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -881,8 +958,24 @@
   updateRoutingSummaryBadge();
   renderClientGuides();
 
-  // Boot check
+  // Boot check (supports one-time local ?boot=... auto-login URL)
   (async () => {
+    const params = new URLSearchParams(location.search);
+    const bootTok = params.get('boot');
+    if (bootTok) {
+      history.replaceState(null, '', location.pathname);
+      try {
+        const b = await api('/admin/api/boot', { method: 'POST', body: { boot: bootTok } });
+        if (b.ok && b.token) {
+          token = b.token;
+          localStorage.setItem(TOKEN_KEY, token);
+          showApp();
+          return;
+        }
+      } catch (err) {
+        toast(err.message || '一次性链接无效或已过期');
+      }
+    }
     if (!token) return showLogin();
     try {
       const s = await api('/admin/api/session');

@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/lanzao/fluxgate/internal/protocol"
+	"github.com/danzeyanan/fluxgate-qwbg/internal/protocol"
 )
 
 const (
