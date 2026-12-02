@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGate Console — L4/L7 Streaming Gateway</title>
+  <link rel="stylesheet" href="/admin/app.css" />
+</head>
+<body>
+  <!-- Login Gate -->
+  <div id="login-view" class="login-shell hidden">
+    <div class="login-card">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <span class="brand-tag">FLUXGATE // CONTROL PLANE</span>
+      </div>
+      <h1>网关控制台登录</h1>
+      <p class="muted">单机防风控流式网关 · 仅允许本机 Loopback 访问</p>
+      <form id="login-form" class="stack-md">
+        <div>
+          <label for="login-password">控制台口令</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="输入面板密码（首次启动见终端输出）" required />
+        </div>
+        <div id="login-error" class="alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">解锁控制台</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="logo-mark">FG</div>
+        <div>
+          <div class="title-row">
+            <span class="app-title">FluxGate</span>
+            <span id="wasm-badge" class="badge badge-neutral">WASM --</span>
+          </div>
+          <p class="subtitle">Go Native wazero AOT · Tri-Stack (Claude / Responses / Chat) · Adaptive SSE Keepalive · Anti-Degradation Engine</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="telemetry">网络瀑布与熔断</button>
+          <button class="tab" data-tab="auth">单号设备与令牌</button>
+          <button class="tab" data-tab="probe">在线推理探针</button>
+        </nav>
+        <button id="btn-refresh-all" class="btn btn-ghost" title="立即刷新实时状态">刷新</button>
+        <button id="btn-logout" class="btn btn-ghost">退出</button>
+      </div>
+    </header>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">上游连接池复用率</span>
+        <div class="kpi-value" id="kpi-reuse">0.0%</div>
+        <span class="kpi-sub" id="kpi-reuse-sub">复用 0 / 新建 0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">延迟分位 (P50 / P95 / P99)</span>
+        <div class="kpi-value" id="kpi-latency">0 / 0 / 0 ms</div>
+        <span class="kpi-sub" id="kpi-requests-sub">总请求 0 · 成功率 100%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">活跃流 / 自适应心跳帧</span>
+        <div class="kpi-value" id="kpi-streams">0 / 0</div>
+        <span class="kpi-sub" id="kpi-keepalive-sub">15s 窗口保错 · 超时穿透 NAT</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">DNS 缓存 / Singleflight 合并</span>
+        <div class="kpi-value" id="kpi-dns">0 命中</div>
+        <span class="kpi-sub" id="kpi-sf-sub">防惊群省去 0 次重复刷新</span>
+      </div>
+    </section>
+
+    <!-- Tab 1: Telemetry -->
+    <main id="tab-telemetry" class="tab-panel">
+      <div class="grid-two">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>模型三态熔断器 & EWMA 平滑延迟</h2>
+              <p class="muted">参考 TCP SRTT 指数滑动平均 (α=0.2) · 单模型 429 独立隔离不伤全局</p>
+            </div>
+          </div>
+          <div id="breaker-list" class="table-wrap"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>24 小时流量与网关运行参数</h2>
+              <p class="muted">内存环形缓冲零磁盘阻塞统计 · Prometheus <code>/metrics</code> 已就绪</p>
+            </div>
+          </div>
+          <div id="hourly-bars" class="bar-chart"></div>
+          <div id="runtime-specs" class="spec-grid"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>L4 / L7 全阶段请求耗时瀑布流 (httptrace 实测)</h2>
+            <p class="muted">微秒级拆解：WASM 签名 · DNS 解析 · TCP 三次握手 · TLS 握手 · 首字节等待 · TTFT · 流式生成</p>
+          </div>
+          <div class="legend-row">
+            <span><i class="dot c-wasm"></i>WASM</span>
+            <span><i class="dot c-net"></i>DNS+TCP+TLS</span>
+            <span><i class="dot c-ttft"></i>TTFT 首包等待</span>
+            <span><i class="dot c-gen"></i>Token 流式生成</span>
+          </div>
+        </div>
+        <div id="waterfall-list" class="waterfall-list"></div>
+      </section>
+    </main>
+
+    <!-- Tab 2: Account & API Keys -->
+    <main id="tab-auth" class="tab-panel hidden">
+      <div class="grid-two">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>千问办公单账号与固定设备画像</h2>
+              <p class="muted">严格单设备持久化 MachineID · 仅在 401 时合并续期，杜绝多号轮询风控</p>
+            </div>
+            <div class="row-gap">
+              <button id="btn-oauth-start" class="btn btn-primary">扫码授权登录</button>
+              <button id="btn-acc-refresh" class="btn btn-ghost">刷新额度</button>
+            </div>
+          </div>
+
+          <div id="oauth-box" class="oauth-box hidden">
+            <div class="oauth-status">等待浏览器完成授权确认（自动轮询中）…</div>
+            <div class="row-gap">
+              <a id="oauth-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">打开千问办公授权页</a>
+              <button id="btn-copy-oauth" class="btn btn-ghost">复制链接</button>
+            </div>
+          </div>
+
+          <div id="account-card" class="account-box"></div>
+
+          <details class="import-details">
+            <summary>手动导入 Access / Refresh Token（可选）</summary>
+            <form id="import-form" class="stack-sm">
+              <input id="imp-access" type="text" placeholder="Access Token (JWT 必填)" required />
+              <input id="imp-refresh" type="text" placeholder="Refresh Token (ory_rt_... 推荐填写以便自动续期)" />
+              <div class="row-gap">
+                <input id="imp-email" type="text" placeholder="备注邮箱（可选）" />
+                <button type="submit" class="btn btn-ghost">导入凭证</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>下游 OpenAI 兼容 API 令牌</h2>
+              <p class="muted">内置连续时间令牌桶限流保护 · 恒定时间比对防侧信道时序探测</p>
+            </div>
+          </div>
+          <div class="endpoint-banner">
+            <div>
+              <span class="muted">Base URL:</span>
+              <code id="base-url-code">http://127.0.0.1:4022/v1</code>
+            </div>
+            <button id="btn-copy-baseurl" class="btn btn-xs">复制</button>
+          </div>
+          <form id="key-form" class="row-gap">
+            <input id="key-name" type="text" placeholder="令牌名称（例如：Claude Code / Cursor）" />
+            <button type="submit" class="btn btn-primary">新建令牌</button>
+          </form>
+          <div id="new-key-alert" class="new-key-box hidden"></div>
+          <div id="keys-list" class="stack-sm"></div>
+
+          <hr class="divider" />
+          <details class="import-details">
+            <summary>修改控制台登录密码</summary>
+            <form id="pw-form" class="stack-sm">
+              <input id="pw-cur" type="password" placeholder="当前密码" required />
+              <input id="pw-next" type="password" placeholder="新密码（至少 6 位）" required />
+              <button type="submit" class="btn btn-ghost">保存新密码</button>
+            </form>
+          </details>
+        </section>
+      </div>
+
+      <!-- User-Selectable Cross-Ecosystem Model Router -->
+      <section id="routing-card" class="card routing-card">
+        <div class="card-head">
+          <div>
+            <div class="guide-heading-row">
+              <h2>跨生态模型路由自选 (Claude Code / Codex 默认底座)</h2>
+              <span id="routing-summary-badge" class="badge badge-ok">Pro → qwen3.8max · Fast → deepseek-flash:nothink</span>
+            </div>
+            <p class="muted">自动接管客户端发来的 <code>claude-sonnet-*</code>、<code>claude-opus-*</code>、<code>claude-haiku-*</code>、<code>gpt-5*</code>、<code>codex*</code> 请求并按档位精准分流</p>
+          </div>
+        </div>
+
+        <form id="routing-form" class="stack-md">
+          <div class="routing-grid">
+            <div>
+              <label for="route-pro-model">主力模型 (defaultProModel)</label>
+              <select id="route-pro-model">
+                <option value="qwen3.8max" selected>qwen3.8max → qwork-advanced (千问办公 · 高级)</option>
+              </select>
+              <span class="field-hint">自动承接 <code>claude-sonnet-*</code> · <code>claude-opus-*</code> · <code>gpt-5*</code> · <code>o1/o3/o4</code> · <code>codex*</code> 主编程对话</span>
+            </div>
+
+            <div>
+              <label for="route-fast-model">轻量极速模型 (defaultFastModel)</label>
+              <select id="route-fast-model">
+                <option value="deepseek-flash" selected>deepseek-flash → deepseek-flash (DeepSeek Flash)</option>
+              </select>
+              <span class="field-hint">自动承接 <code>claude-haiku-*</code> · <code>gpt-*-mini</code> · <code>*-nano</code> 后台标题生成、摘要与轻量检索</span>
+            </div>
+          </div>
+
+          <div class="routing-bottom">
+            <div class="routing-aliases-wrap">
+              <label for="route-aliases">自定义模型别名映射 (customAliases，可选，每行一条 <code>alias=target</code>)</label>
+              <textarea id="route-aliases" class="mono-textarea" rows="2" placeholder="claude-3-7-sonnet-latest=glm-5.4:high&#10;my-fast=deepseek-flash:nothink"></textarea>
+            </div>
+
+            <div class="routing-actions-col">
+              <label class="check-card" for="route-fast-nothink">
+                <input id="route-fast-nothink" type="checkbox" checked />
+                <div>
+                  <div class="check-title">轻量模型自动免思考秒回 (<code>:nothink</code>)</div>
+                  <div class="check-sub">拦截后台高频 Haiku / Mini 请求免除思考耗时与配额损耗</div>
+                </div>
+              </label>
+              <button type="submit" id="btn-save-routing" class="btn btn-primary btn-full">保存路由策略</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Client Full-Fidelity Integration Quick Reference -->
+      <section class="card guide-card">
+        <details id="client-guide-details" class="guide-details" open>
+          <summary class="guide-summary">
+            <div class="guide-title-group">
+              <div class="guide-heading-row">
+                <h2>客户端满血接入速查 (Claude Code / Pi / Codex / 自研 SDK)</h2>
+                <span class="badge badge-ok">御三家原生三栈 · 自动防降智</span>
+                <span id="guide-key-badge" class="badge badge-neutral">动态网关地址</span>
+              </div>
+              <p class="muted">原生提供 <code>/v1/messages</code> · <code>/v1/responses</code> · <code>/v1/chat/completions</code> 三栈端点，支持 <code>x-api-key</code> 与 <code>Bearer</code> 双鉴权及 <code>ReasoningVault</code> 思考链回填</p>
+            </div>
+            <span class="guide-chevron" aria-hidden="true">▾</span>
+          </summary>
+
+          <div class="guide-body">
+            <div class="guide-toolbar">
+              <div class="subtabs" role="tablist" aria-label="客户端配置速查切换">
+                <button type="button" class="subtab active" role="tab" aria-selected="true" data-guide-tab="claude">Claude Code (/v1/messages)</button>
+                <button type="button" class="subtab" role="tab" aria-selected="false" data-guide-tab="pi">Pi CLI (~/.pi/agent/models.json)</button>
+                <button type="button" class="subtab" role="tab" aria-selected="false" data-guide-tab="codex">Codex CLI (~/.codex/config.toml)</button>
+                <button type="button" class="subtab" role="tab" aria-selected="false" data-guide-tab="sdk">自研 SDK &amp; 模型后缀速查</button>
+              </div>
+              <button type="button" id="btn-copy-guide" class="btn btn-primary btn-sm">一键复制当前配置</button>
+            </div>
+
+            <!-- Pane 0 (Featured): Claude Code -->
+            <div id="guide-pane-claude" class="guide-pane">
+              <div class="guide-note">
+                <span id="claude-route-note">原生兼容 Anthropic Messages 流式协议（含 <code>thinking_delta</code> + <code>signature_delta</code> 多轮思考签名与 <code>/v1/messages/count_tokens</code>）。<code>claude-sonnet / opus</code> 与 <code>claude-haiku</code> 自动路由至上方自选的 <strong>主力 / 轻量底座</strong>，同时兼容误带 <code>/v1/v1/messages</code> 路径容错！</span>
+              </div>
+              <div class="dual-code-grid">
+                <div class="code-card">
+                  <div class="code-card-head">
+                    <span>方式一：终端环境变量秒级启动 (Shell)</span>
+                    <button type="button" class="btn btn-xs" data-copy-target="code-guide-claude">复制命令</button>
+                  </div>
+                  <pre class="code-block"><code id="code-guide-claude">export ANTHROPIC_BASE_URL="http://127.0.0.1:4022"
+export ANTHROPIC_API_KEY="fg_your_api_key"
+claude</code></pre>
+                </div>
+
+                <div class="code-card">
+                  <div class="code-card-head">
+                    <span>方式二：持久化配置 (<code>~/.claude/settings.json</code>)</span>
+                    <button type="button" class="btn btn-xs" data-copy-target="code-guide-claude-json">复制 JSON</button>
+                  </div>
+                  <pre class="code-block"><code id="code-guide-claude-json">{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:4022",
+    "ANTHROPIC_API_KEY": "fg_your_api_key"
+  }
+}</code></pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pane A: Pi CLI -->
+            <div id="guide-pane-pi" class="guide-pane hidden">
+              <div class="guide-note">
+                <span>保存至 <code>~/.pi/agent/models.json</code> 后在 Pi 内执行 <code>/model</code> 即可热加载、<code>/thinking</code> 调节推理深度；<code>"api"</code> 亦可设为 <code>"openai-responses"</code> 直连原生 <code>/v1/responses</code>。</span>
+                <button type="button" class="btn btn-xs" data-copy-target="code-guide-pi">复制 JSON</button>
+              </div>
+              <pre class="code-block"><code id="code-guide-pi">{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "fluxgate": {
+      "name": "FluxGate",
+      "baseUrl": "http://127.0.0.1:4022/v1",
+      "api": "openai-completions",
+      "apiKey": "fg_your_api_key",
+      "compat": {
+        "supportsDeveloperRole": true,
+        "supportsReasoningEffort": true,
+        "requiresReasoningContentOnAssistantMessages": true
+      },
+      "models": [
+        { "id": "deepseek-flash", "name": "DeepSeek Flash", "reasoning": true, "input": ["text", "image"], "contextWindow": 131072, "maxTokens": 16384 },
+        { "id": "glm-5.4", "name": "GLM-5.4", "reasoning": true, "input": ["text", "image"], "contextWindow": 131072, "maxTokens": 16384 },
+        { "id": "qwen3.8max", "name": "Qwen3.8-Max", "reasoning": true, "input": ["text", "image"], "contextWindow": 131072, "maxTokens": 16384 },
+        { "id": "qwen4-max", "name": "Qwen4-Max", "reasoning": true, "input": ["text", "image"], "contextWindow": 131072, "maxTokens": 16384 }
+      ]
+    }
+  }
+}</code></pre>
+            </div>
+
+            <!-- Pane B: Codex CLI -->
+            <div id="guide-pane-codex" class="guide-pane hidden">
+              <div class="guide-note">
+                <span>写入 <code>~/.codex/config.toml</code> 并设置环境变量 <code>export FLUXGATE_API_KEY="你的网关令牌"</code>，通过原生 <code>wire_api = "responses"</code> 语义事件流驱动多轮代码编辑。</span>
+                <button type="button" class="btn btn-xs" data-copy-target="code-guide-codex">复制 TOML</button>
+              </div>
+              <pre class="code-block"><code id="code-guide-codex">model = "qwen3.8max"
+model_provider = "fluxgate"
+model_reasoning_effort = "high"
+
+[model_providers.fluxgate]
+name = "FluxGate"
+base_url = "http://127.0.0.1:4022/v1"
+env_key = "FLUXGATE_API_KEY"
+wire_api = "responses"</code></pre>
+            </div>
+
+            <!-- Pane C: OpenAI SDK & Model Suffixes -->
+            <div id="guide-pane-sdk" class="guide-pane hidden">
+              <div class="guide-note">
+                <span>原生支持 <code>POST /v1/chat/completions</code> 与 <code>POST /v1/responses</code> 双栈协议。任何 SDK 无需额外传参，直接在模型名末尾加后缀即可瞬时切换思考策略：</span>
+                <button type="button" class="btn btn-xs" data-copy-target="code-guide-sdk">复制示例</button>
+              </div>
+              <div class="suffix-grid">
+                <div class="suffix-chip">
+                  <code>deepseek-flash:nothink</code>
+                  <span>显式关闭思考 · 毫秒级极速首包</span>
+                </div>
+                <div class="suffix-chip">
+                  <code>qwen3.8max:high</code>
+                  <span>免改 SDK 参数 · 强制拉满深度推理</span>
+                </div>
+                <div class="suffix-chip">
+                  <code>glm-5.4:medium</code>
+                  <span>均衡推理档位 · 自动回填多轮思考链</span>
+                </div>
+                <div class="suffix-chip">
+                  <code>qwen4-max</code>
+                  <span>未传参默认开启思考 · 杜绝静默降智</span>
+                </div>
+              </div>
+              <pre class="code-block"><code id="code-guide-sdk">from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:4022/v1",
+    api_key="fg_your_api_key",
+)
+
+# 1) 标准 Chat Completions — 模型后缀直控思考档位 (:nothink 极速关闭 / :high 强制深度推理)
+fast = client.chat.completions.create(
+    model="deepseek-flash:nothink",
+    messages=[{"role": "user", "content": "提炼这段日志的报错根因"}],
+)
+
+deep = client.chat.completions.create(
+    model="qwen3.8max:high",
+    messages=[{"role": "user", "content": "设计无锁环形缓冲区的并发读写边界"}],
+    stream=True,
+)
+
+# 2) 原生 Responses API (/v1/responses) — 完整支持 instructions / reasoning / function_call
+resp = client.responses.create(
+    model="glm-5.4",
+    instructions="你是一名严谨的系统架构师。",
+    input="对比 epoll 水平触发与边缘触发在高并发网关中的取舍",
+    reasoning={"effort": "high"},
+)</code></pre>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <!-- Tab 3: Live Probe -->
+    <main id="tab-probe" class="tab-panel hidden">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>在线三栈协议推理与思考强度（Reasoning Effort）探针</h2>
+            <p class="muted">实测端到端 <code>/v1/chat/completions</code> · <code>/v1/responses</code> · <code>/v1/messages</code> 三栈转换、WASM 签名、长连接复用与思考深度透传</p>
+          </div>
+        </div>
+        <form id="probe-form" class="stack-md">
+          <div class="probe-controls">
+            <div>
+              <label for="probe-model">选择公开模型</label>
+              <select id="probe-model"></select>
+            </div>
+            <div>
+              <label for="probe-protocol">协议栈端点 (protocol)</label>
+              <select id="probe-protocol">
+                <option value="chat" selected>Chat Completions (/v1/chat/completions)</option>
+                <option value="responses">Responses API (/v1/responses)</option>
+                <option value="anthropic">Anthropic Messages (/v1/messages · Claude Code)</option>
+              </select>
+            </div>
+            <div>
+              <label for="probe-effort">思考强度 (reasoning_effort)</label>
+              <select id="probe-effort">
+                <option value="high" selected>high（深度思考）</option>
+                <option value="medium">medium（均衡）</option>
+                <option value="low">low（快速）</option>
+                <option value="none">none（关闭思考）</option>
+              </select>
+            </div>
+            <div class="probe-btn-wrap">
+              <button type="submit" id="btn-probe-run" class="btn btn-primary btn-full">发送实测请求</button>
+            </div>
+          </div>
+          <div>
+            <label for="probe-prompt">测试提示词</label>
+            <textarea id="probe-prompt" rows="3">用两句话精炼解释：为什么 HTTP/2 在丢包率高的时候反而会出现 TCP 层的队头阻塞？</textarea>
+          </div>
+        </form>
+        <div id="probe-output" class="probe-result hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/admin/app.js"></script>
+</body>
+</html>

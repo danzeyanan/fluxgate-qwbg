@@ -1,0 +1,15 @@
+# Runtime state, logs, and proprietary WASM module
+data/
+*.wasm
+*.tmp
+*.bak
+*.log
+.env
+
+# Compiled binaries and test artifacts
+/fluxgate
+/bin/
+/dist/
+coverage.out
+*.prof
+*.test
