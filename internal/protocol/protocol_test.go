@@ -689,3 +689,23 @@ func BenchmarkStreamEnhancerAndRepairJSON(b *testing.B) {
 		_ = RepairToolArgumentsJSON("```json\n{\"path\":\"/tmp/test.txt\",\"line\":10")
 	}
 }
+
+func TestNormalizeChatRequestDisableThinkingInjectsParameters(t *testing.T) {
+	vault := NewReasoningVault(16, time.Minute)
+	norm, err := NormalizeChatRequest(map[string]any{
+		"model":    "deepseek-flash",
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	}, "nothink", true, vault)
+	if err != nil {
+		t.Fatalf("NormalizeChatRequest failed: %v", err)
+	}
+	if norm.Thinking.Enabled {
+		t.Fatalf("expected thinking disabled for :nothink")
+	}
+	if et, ok := norm.Parameters["enable_thinking"].(bool); !ok || et {
+		t.Fatalf("expected parameters.enable_thinking=false, got %#v", norm.Parameters["enable_thinking"])
+	}
+	if norm.Parameters["reasoning_effort"] != "none" {
+		t.Fatalf("expected parameters.reasoning_effort='none', got %#v", norm.Parameters["reasoning_effort"])
+	}
+}

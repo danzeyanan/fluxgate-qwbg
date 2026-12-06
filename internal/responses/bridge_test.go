@@ -946,3 +946,39 @@ func BenchmarkStreamTranslator(b *testing.B) {
 		_, _ = tr.FinishEvents()
 	}
 }
+
+func TestToChatRequestSkipsBuiltInAndUnwrapsNamespaceTools(t *testing.T) {
+	raw := map[string]any{
+		"model": "qwen3.8max",
+		"tools": []any{
+			map[string]any{"type": "web_search"},
+			map[string]any{"type": "namespace", "name": "multi_agent_v1"},
+			map[string]any{
+				"type": "namespace",
+				"name": "workspace_tools",
+				"tools": []any{
+					map[string]any{
+						"type":        "function",
+						"name":        "read_file",
+						"description": "Read a file",
+						"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+					},
+				},
+			},
+		},
+		"input": "hello",
+	}
+
+	chat, _, err := ToChatRequest(raw)
+	if err != nil {
+		t.Fatalf("ToChatRequest failed on Codex built-in/namespace tools: %v", err)
+	}
+	tools, _ := chat["tools"].([]any)
+	if len(tools) != 1 {
+		t.Fatalf("expected 1 unwrapped function tool, got %d (%+v)", len(tools), tools)
+	}
+	fn := tools[0].(map[string]any)["function"].(map[string]any)
+	if fn["name"] != "read_file" {
+		t.Fatalf("expected unwrapped tool 'read_file', got %v", fn["name"])
+	}
+}

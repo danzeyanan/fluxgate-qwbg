@@ -364,8 +364,13 @@ func NormalizeChatRequest(
 			parameters[k] = v
 		}
 	}
-	if thinking.Enabled && thinking.Effort != "" {
-		parameters["reasoning_effort"] = thinking.Effort
+	if thinking.Enabled {
+		if thinking.Effort != "" {
+			parameters["reasoning_effort"] = thinking.Effort
+		}
+	} else {
+		parameters["enable_thinking"] = false
+		parameters["reasoning_effort"] = "none"
 	}
 
 	var toolChoice any

@@ -27,7 +27,6 @@ var publicCatalog = []ModelSpec{
 	{PublicID: "qwen3.8", UpstreamKey: "qwork-advanced", Name: "千问办公 · 高级", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwen3.8-max", UpstreamKey: "qwen3.8-max-preview", Name: "Qwen3.8-Max", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwen3.8-max-preview", UpstreamKey: "qwen3.8-max-preview", Name: "Qwen3.8-Max (预览)", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
-	{PublicID: "qwen3.6-plus", UpstreamKey: "q35model_preview", Name: "Qwen3.6-Plus", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "deepseek-v4.1-flash", UpstreamKey: "deepseek-flash", Name: "DeepSeek V4.1 Flash", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "deepseek-v4-flash", UpstreamKey: "deepseek-flash", Name: "DeepSeek V4 Flash", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "deepseek-flash", UpstreamKey: "deepseek-flash", Name: "DeepSeek Flash", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
@@ -37,22 +36,33 @@ var publicCatalog = []ModelSpec{
 	{PublicID: "glm-5.4", UpstreamKey: "glm-5.4", Name: "GLM-5.4", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "kimi-k3.1-pro", UpstreamKey: "kimi-k3.1-pro", Name: "Kimi-K3.1-Pro", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "minimax-m3.1-flash", UpstreamKey: "minimax-m3.1-flash", Name: "MiniMax-M3.1-Flash", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
-	{PublicID: "step-5-preview", UpstreamKey: "step-5-preview", Name: "Step-5-Preview", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
+	{PublicID: "step-5", UpstreamKey: "step-5", Name: "Step-5", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwen4-max", UpstreamKey: "qwen4-max", Name: "Qwen4-Max", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwen4-max-preview", UpstreamKey: "qwen4-max", Name: "Qwen4-Max (预览)", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwenwork-lite", UpstreamKey: "lite", Name: "千问办公 · 经济", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwenwork-standard", UpstreamKey: "flash", Name: "千问办公 · 标准", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwenwork-advanced", UpstreamKey: "pro", Name: "千问办公 · 高级(Pro)", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwenwork-ultimate", UpstreamKey: "flagship", Name: "千问办公 · 旗舰", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
+}
+
+// restrictedCompatModels remain resolvable if explicitly requested by callers/aliases,
+// but are omitted from GET /v1/models and WebUI selectors since standard/enterprise plans return 403.
+var restrictedCompatModels = []ModelSpec{
+	{PublicID: "qwen3.6-plus", UpstreamKey: "q35model_preview", Name: "Qwen3.6-Plus", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
+	{PublicID: "step-5-preview", UpstreamKey: "step-5-preview", Name: "Step-5-Preview", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 	{PublicID: "qwenwork-enterprise", UpstreamKey: "safety", Name: "千问办公 · 企业专属", ContextLength: DefaultContextLength, MaxOutputTokens: DefaultMaxOutputTokens, Reasoning: true},
 }
 
 var (
-	exactModelMap = make(map[string]ModelSpec, len(publicCatalog))
-	lowerModelMap = make(map[string]ModelSpec, len(publicCatalog))
+	exactModelMap = make(map[string]ModelSpec, len(publicCatalog)+len(restrictedCompatModels))
+	lowerModelMap = make(map[string]ModelSpec, len(publicCatalog)+len(restrictedCompatModels))
 )
 
 func init() {
+	for _, m := range restrictedCompatModels {
+		exactModelMap[m.PublicID] = m
+		lowerModelMap[strings.ToLower(m.PublicID)] = m
+	}
 	for _, m := range publicCatalog {
 		exactModelMap[m.PublicID] = m
 		lowerModelMap[strings.ToLower(m.PublicID)] = m

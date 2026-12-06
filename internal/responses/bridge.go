@@ -52,11 +52,22 @@ func ToChatRequest(raw map[string]any) (chatReq map[string]any, isStream bool, e
 	// Tool accumulator with ordered name-based upsert (supports top-level tools + additional_tools / tool_search_output)
 	var toolList []any
 	toolIndexByName := make(map[string]int)
-	addRawTools := func(rawTools []any) error {
+	var addRawTools func(rawTools []any) error
+	addRawTools = func(rawTools []any) error {
 		for _, tRaw := range rawTools {
 			tm, ok := tRaw.(map[string]any)
 			if !ok || tm == nil {
 				return errors.New("each tool definition must be a JSON object")
+			}
+			ttype, _ := tm["type"].(string)
+			ttype = strings.TrimSpace(ttype)
+			if ttype == "namespace" {
+				if nested, hasNested := tm["tools"].([]any); hasNested && len(nested) > 0 {
+					if err := addRawTools(nested); err != nil {
+						return err
+					}
+				}
+				continue
 			}
 			converted, name, convErr := convertResponsesTool(tm)
 			if convErr != nil {
@@ -753,6 +764,13 @@ func convertResponsesTool(tm map[string]any) (map[string]any, string, error) {
 			"type":     "function",
 			"function": fnOut,
 		}, name, nil
+
+	case "namespace", "web_search", "web_search_preview", "web_search_preview_2025_03_11",
+		"file_search", "code_interpreter", "image_generation", "computer_use_preview",
+		"mcp", "tool_search":
+		// Built-in / server-side OpenAI Responses tools are not executable functions on QwenWork;
+		// skip gracefully instead of rejecting the request with HTTP 400.
+		return nil, "", nil
 
 	default:
 		return nil, "", fmt.Errorf("unsupported tool type %q", ttype)

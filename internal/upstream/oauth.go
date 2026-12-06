@@ -149,7 +149,7 @@ func (c *Client) finishPKCELogin(ctx context.Context, flow LoginFlow, tokens map
 	acc.UID = uid
 	acc.Email = firstNonEmpty(userMap["email"])
 	acc.Name = firstNonEmpty(userMap["name"], userMap["username"], tokens["user_name"])
-	acc.OrganizationID = firstNonEmpty(userMap["organization_id"], userMap["orgId"])
+	acc.OrganizationID = extractOrganizationID(userMap, acc.Access)
 	if planMap, ok := ctxData["plan"].(map[string]any); ok {
 		acc.Plan = firstNonEmpty(planMap["name"])
 	}
@@ -232,13 +232,42 @@ func (c *Client) RefreshAccountSingleflight(ctx context.Context, force bool) (st
 }
 
 func (c *Client) renewTokens(ctx context.Context, acc store.Account) (store.Account, error) {
+	if !isEnterpriseAccount(acc) {
+		return c.doRefreshRequest(ctx, acc, map[string]string{
+			"refresh_token": acc.Refresh,
+			"target":        "c",
+		})
+	}
+
+	// Enterprise accounts must NOT hardcode target="c", which downgrades them to personal free quota.
+	// Try omitting target first to preserve the original enterprise scope, then fall back to target="b".
+	next, err := c.doRefreshRequest(ctx, acc, map[string]string{
+		"refresh_token": acc.Refresh,
+	})
+	if err == nil && isEnterpriseClaims(ParseJWTClaims(next.Access)) {
+		return next, nil
+	}
+	bNext, bErr := c.doRefreshRequest(ctx, acc, map[string]string{
+		"refresh_token": acc.Refresh,
+		"target":        "b",
+	})
+	if bErr == nil && isEnterpriseClaims(ParseJWTClaims(bNext.Access)) {
+		return bNext, nil
+	}
+	if err == nil {
+		return next, nil
+	}
+	if bErr == nil {
+		return bNext, nil
+	}
+	return acc, err
+}
+
+func (c *Client) doRefreshRequest(ctx context.Context, acc store.Account, body map[string]string) (store.Account, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	payload, _ := json.Marshal(map[string]string{
-		"refresh_token": acc.Refresh,
-		"target":        "c",
-	})
+	payload, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, c.cfg.GatewayURL+refreshTokenPath, bytes.NewReader(payload))
 	if err != nil {
 		return acc, err
@@ -375,6 +404,15 @@ func (c *Client) fetchWallets(ctx context.Context, acc store.Account) []store.Wa
 }
 
 func (c *Client) enrichQuotaAndWallet(_ context.Context, acc *store.Account, ctxData map[string]any) error {
+	if userMap, ok := ctxData["user"].(map[string]any); ok {
+		if orgID := extractOrganizationID(userMap, acc.Access); orgID != "" {
+			acc.OrganizationID = orgID
+		}
+	} else if acc.OrganizationID == "" {
+		if orgID := extractOrganizationID(nil, acc.Access); orgID != "" {
+			acc.OrganizationID = orgID
+		}
+	}
 	if planMap, ok := ctxData["plan"].(map[string]any); ok {
 		if p := firstNonEmpty(planMap["name"]); p != "" {
 			acc.Plan = p
@@ -418,7 +456,48 @@ func applyTokens(prev store.Account, tokens map[string]any) (store.Account, erro
 			prev.AccessExpires = exp
 		}
 	}
+	if orgID := extractOrganizationID(nil, access); orgID != "" {
+		prev.OrganizationID = orgID
+	}
 	return prev, nil
+}
+
+func extractOrganizationID(userMap map[string]any, accessJWT string) string {
+	if userMap != nil {
+		if direct := firstNonEmpty(userMap["organization_id"], userMap["orgId"]); direct != "" {
+			return direct
+		}
+		if orgMap, ok := userMap["organization"].(map[string]any); ok && orgMap != nil {
+			if id := firstNonEmpty(orgMap["id"], orgMap["org_id"]); id != "" {
+				return id
+			}
+		}
+	}
+	claims := ParseJWTClaims(accessJWT)
+	return firstNonEmpty(claims["biz_org_id"], claims["org_id"], claims["organization_id"])
+}
+
+func isEnterpriseClaims(claims map[string]any) bool {
+	if claims == nil {
+		return false
+	}
+	if isBiz, ok := claims["is_biz"].(bool); ok && isBiz {
+		return true
+	}
+	if firstNonEmpty(claims["biz_org_id"], claims["org_id"], claims["organization_id"]) != "" {
+		return true
+	}
+	return strings.EqualFold(firstNonEmpty(claims["org_type"], claims["biz_org_type"]), "enterprise")
+}
+
+func isEnterpriseAccount(acc store.Account) bool {
+	if strings.TrimSpace(acc.OrganizationID) != "" {
+		return true
+	}
+	if strings.Contains(acc.Plan, "企业") {
+		return true
+	}
+	return isEnterpriseClaims(ParseJWTClaims(acc.Access))
 }
 
 func parseExpiryMs(m map[string]any, prefix string, nowMs int64) int64 {

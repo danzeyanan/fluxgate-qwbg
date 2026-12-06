@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,7 +30,7 @@ import (
 	"github.com/danzeyanan/fluxgate-qwbg/internal/web"
 )
 
-const version = "0.2.1"
+const version = "0.2.2"
 
 type missingSigner struct {
 	wasmPath string
@@ -60,6 +61,9 @@ type cliOptions struct {
 
 func main() {
 	opts := parseCLI(os.Args[1:])
+	if runtime.GOOS == "windows" && len(os.Args) <= 1 {
+		opts.open = true
+	}
 	cfg := applyOverrides(config.Load(), opts)
 
 	switch opts.cmd {
@@ -202,11 +206,11 @@ func runServe(cfg config.Config, openBrowser bool) {
 
 	stateStore, err := store.NewStateStore(cfg.DataDir, cfg.MachineID, cfg.AdminToken)
 	if err != nil {
-		log.Fatalf("[fluxgate] 初始化状态存储失败: %v", err)
+		fatalServeExit("[fluxgate] 初始化状态存储失败: %v", err)
 	}
 	panelAuth, err := store.NewPanelAuth(cfg.DataDir, cfg.PanelPassword)
 	if err != nil {
-		log.Fatalf("[fluxgate] 初始化控制台鉴权失败: %v", err)
+		fatalServeExit("[fluxgate] 初始化控制台鉴权失败: %v", err)
 	}
 	defaultKey, keyCreated, err := stateStore.EnsureDefaultKey("default")
 	if err != nil {
@@ -222,7 +226,7 @@ func runServe(cfg config.Config, openBrowser bool) {
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Fatalf("[fluxgate] 监听 %s 失败: %v（可用 -p 指定其他端口）", addr, err)
+		fatalServeExit("[fluxgate] 监听 %s 失败: %v（可用 -p 指定其他端口，或检查是否已有实例正在运行）", addr, err)
 	}
 
 	httpServer := &http.Server{
@@ -279,7 +283,7 @@ func runServe(cfg config.Config, openBrowser bool) {
 		log.Printf("[fluxgate] 收到信号 %v，正在优雅排空在途 SSE 连接并刷盘…", sig)
 	case serveErr := <-errCh:
 		if serveErr != nil {
-			log.Fatalf("[fluxgate] HTTP 服务异常退出: %v", serveErr)
+			fatalServeExit("[fluxgate] HTTP 服务异常退出: %v", serveErr)
 		}
 	}
 
@@ -565,13 +569,24 @@ func probeHealth(healthURL string) (bool, string) {
 	return false, ""
 }
 
+func fatalServeExit(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	log.Print(msg)
+	if runtime.GOOS == "windows" && len(os.Args) <= 1 {
+		fmt.Fprint(os.Stderr, "\n按回车键退出...")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	os.Exit(1)
+}
+
 func openBrowserURL(targetURL string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
 		cmd = exec.Command("open", targetURL)
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", "", targetURL)
+		// Use rundll32 directly instead of `cmd /c start`, which splits URLs at unescaped `&`
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", targetURL)
 	default:
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 			return

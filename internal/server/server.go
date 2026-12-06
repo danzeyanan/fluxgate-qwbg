@@ -301,3 +301,21 @@ func writeOpenAIError(w http.ResponseWriter, status int, code, message string, r
 		},
 	})
 }
+
+func (s *Server) recordEarlyError(proto, keyName, model string, status int, msg string) {
+	s.metrics.TotalErrors.Add(1)
+	acc, _ := s.store.GetAccount()
+	accLabel := acc.Email
+	if accLabel == "" {
+		accLabel = acc.UID
+	}
+	s.ringLog.Record(telemetry.LogEntry{
+		Type:     "chat_error",
+		Protocol: proto,
+		KeyName:  keyName,
+		Account:  accLabel,
+		Model:    model,
+		Status:   status,
+		Error:    store.Redact(msg),
+	})
+}

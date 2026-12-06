@@ -66,9 +66,11 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var pe *upstream.ProviderError
 		if errors.As(err, &pe) {
+			s.recordEarlyError("chat", apiKey.Name, "", pe.Status, pe.Message)
 			writeOpenAIError(w, pe.Status, pe.Code, pe.Message, 0)
 			return
 		}
+		s.recordEarlyError("chat", apiKey.Name, "", 400, err.Error())
 		writeOpenAIError(w, 400, "invalid_request_error", err.Error(), 0)
 		return
 	}
@@ -80,8 +82,9 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		for _, m := range upstream.Catalog() {
 			names = append(names, m.PublicID)
 		}
-		writeOpenAIError(w, http.StatusBadRequest, "invalid_request_error",
-			fmt.Sprintf("模型 %q 不存在，可用模型：%s", reqModel, strings.Join(names, ", ")), 0)
+		msg := fmt.Sprintf("模型 %q 不存在，可用模型：%s", reqModel, strings.Join(names, ", "))
+		s.recordEarlyError("chat", apiKey.Name, reqModel, http.StatusBadRequest, msg)
+		writeOpenAIError(w, http.StatusBadRequest, "invalid_request_error", msg, 0)
 		return
 	}
 	if routed {

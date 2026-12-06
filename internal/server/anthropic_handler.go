@@ -50,9 +50,11 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		var pe *upstream.ProviderError
 		if errors.As(err, &pe) {
+			s.recordEarlyError("anthropic", apiKey.Name, "", pe.Status, pe.Message)
 			writeAnthropicError(w, pe.Status, pe.Message, 0)
 			return
 		}
+		s.recordEarlyError("anthropic", apiKey.Name, "", http.StatusBadRequest, err.Error())
 		writeAnthropicError(w, http.StatusBadRequest, err.Error(), 0)
 		return
 	}
@@ -65,8 +67,9 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 		for _, m := range upstream.Catalog() {
 			names = append(names, m.PublicID)
 		}
-		writeAnthropicError(w, http.StatusBadRequest,
-			fmt.Sprintf("模型 %q 不存在，可用模型：%s", reqModel, strings.Join(names, ", ")), 0)
+		msg := fmt.Sprintf("模型 %q 不存在，可用模型：%s", reqModel, strings.Join(names, ", "))
+		s.recordEarlyError("anthropic", apiKey.Name, reqModel, http.StatusBadRequest, msg)
+		writeAnthropicError(w, http.StatusBadRequest, msg, 0)
 		return
 	}
 	if routed {

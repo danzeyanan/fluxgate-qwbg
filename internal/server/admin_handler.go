@@ -244,7 +244,7 @@ func (s *Server) handleOAuthPoll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAccountRefresh(w http.ResponseWriter, r *http.Request) {
-	acc, err := s.upstream.RefreshAccountSingleflight(r.Context(), true)
+	acc, err := s.upstream.RefreshAccountSingleflight(r.Context(), false)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": store.Redact(err.Error())})
 		return
@@ -290,11 +290,17 @@ func (s *Server) handleAccountImport(w http.ResponseWriter, r *http.Request) {
 		machineID = s.store.MachineID()
 	}
 
+	orgID, _ := claims["biz_org_id"].(string)
+	if orgID == "" {
+		orgID, _ = claims["org_id"].(string)
+	}
+
 	acc := store.Account{
-		UID:           uid,
-		Email:         email,
-		Name:          name,
-		Access:        access,
+		UID:            uid,
+		Email:          email,
+		Name:           name,
+		OrganizationID: strings.TrimSpace(orgID),
+		Access:         access,
 		Refresh:       strings.TrimSpace(refresh),
 		AccessExpires: accessExp,
 		MachineID:     strings.TrimSpace(machineID),
